@@ -142,6 +142,21 @@ class TicketStaffActionsTest(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(Ticket.objects.count(), 0)
 
+    def test_logout_requires_post(self):
+        # С Django 5.x выход только POST-запросом
+        self.client.force_login(self.user)
+        get_response = self.client.get(reverse('logout'))
+        self.assertEqual(get_response.status_code, 405)
+
+        post_response = self.client.post(reverse('logout'))
+        self.assertEqual(post_response.status_code, 302)
+
+        # после выхода защищённая страница ведёт на вход
+        response = self.client.get(
+            reverse('ticket_update_url', kwargs={'slug': self.ticket.slug}))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn('/accounts/login/', response['Location'])
+
     def test_detail_page_renders(self):
         response = self.client.get(
             reverse('ticket_detail_url', kwargs={'slug': self.ticket.slug}))

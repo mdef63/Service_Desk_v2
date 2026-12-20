@@ -45,7 +45,11 @@
             <form class="form-inline my-2 my-lg-0">
                 {% if user.is_authenticated %}
                     Привет, {{ user.username }}
-                    <a class="btn btn-info" href="{% url 'logout' %}">Выход</a>
+                    {# С Django 5.x выход возможен только POST-запросом #}
+                    <form method="post" action="{% url 'logout' %}" class="d-inline">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-info">Выход</button>
+                    </form>
                 {% else %}
                     <a class="btn btn-info" href="{% url 'login' %}">Вход</a>
                     <a class="btn btn-info" href="{% url 'signup_url' %}">Регистрация</a>

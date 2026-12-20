@@ -107,17 +107,20 @@ AUTH_PASSWORD_VALIDATORS = [
     },
 ]
 
+# Куда перенаправлять после выхода из системы.
+# В Django 5.x LogoutView без этого редиректит на сам себя и рендерит
+# шаблон registration/logged_out.html.
+LOGOUT_REDIRECT_URL = '/'
+
 
 # Internationalization
 # https://docs.djangoproject.com/en/3.2/topics/i18n/
 
-LANGUAGE_CODE = 'en-us'
+LANGUAGE_CODE = 'ru'
 
 TIME_ZONE = 'UTC'
 
 USE_I18N = True
-
-USE_L10N = True
 
 USE_TZ = True
 

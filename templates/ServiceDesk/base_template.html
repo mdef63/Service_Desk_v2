@@ -44,6 +44,11 @@
                         <li class="nav-item">
                             <a class="nav-link" href="{% url 'my_tickets_url' %}">Мои тикеты</a>
                         </li>
+                        {% if is_support %}
+                            <li class="nav-item">
+                                <a class="nav-link" href="{% url 'support_dashboard_url' %}">Рабочий стол</a>
+                            </li>
+                        {% endif %}
                     {% endif %}
                     <li class="nav-item">
                         <a class="nav-link" href="{% url 'ticket_create_url' %}">Создать тикет</a>

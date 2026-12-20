@@ -223,6 +223,15 @@ SLA_HOURS_BY_PRIORITY = {
     5: 168,  # Очень низкий (неделя)
 }
 
+# Telegram-уведомления (необязательно). Если токен не задан — отключено.
+# Токен получает у @BotFather, chat ID поддержки — у бота или @userinfobot.
+TELEGRAM_BOT_TOKEN = os.environ.get('TELEGRAM_BOT_TOKEN', '')
+TELEGRAM_SUPPORT_CHAT_ID = os.environ.get('TELEGRAM_SUPPORT_CHAT_ID', '')
+
+# Базовый URL сайта для абсолютных ссылок в уведомлениях,
+# например https://desk.example.com. Пусто — относительные ссылки.
+SITE_BASE_URL = os.environ.get('SITE_BASE_URL', '')
+
 # Default primary key field type
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 

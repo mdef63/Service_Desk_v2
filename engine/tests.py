@@ -1,4 +1,5 @@
 import datetime
+import urllib.parse
 from io import StringIO
 
 from django.contrib.auth.models import User
@@ -18,6 +19,7 @@ from .models import (
     TicketRating,
     TotpCredential,
     UpdatedTicket,
+    UserSettings,
 )
 
 
@@ -929,3 +931,150 @@ class SlaDigestCommandTest(TestCase):
         call_command('send_sla_digest', stdout=out)
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn('support@example.com', mail.outbox[0].to)
+
+
+# ---------------------------------------------------------------------------
+# Рабочий стол поддержки
+# ---------------------------------------------------------------------------
+
+
+class SupportDashboardTest(TestCase):
+
+    def setUp(self):
+        self.support = User.objects.create_user(
+            'support', password='testpass123', is_staff=True)
+        self.client_user = User.objects.create_user(
+            'client', password='testpass123')
+        self.url = reverse('support_dashboard_url')
+
+    def test_support_user_sees_dashboard(self):
+        self.client.force_login(self.support)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Рабочий стол поддержки')
+
+    def test_regular_user_redirected(self):
+        self.client.force_login(self.client_user)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse('ticket_list_open_url'), response['Location'])
+
+    def test_sections_filled(self):
+        overdue = Ticket.objects.create(
+            title='Авария', description='...', priority=1,
+            created_by=self.client_user)
+        Ticket.objects.filter(pk=overdue.pk).update(
+            created=timezone.now() - datetime.timedelta(days=2))
+        mine = Ticket.objects.create(
+            title='Мой тикет', description='...',
+            assigned_to=self.support, created_by=self.client_user)
+        waiting = Ticket.objects.create(
+            title='Ждёт ответа', description='...',
+            created_by=self.client_user)
+        UpdatedTicket.objects.create(ticket=waiting, author=self.client_user,
+                                     Resolve='Ответьте, пожалуйста')
+        answered = Ticket.objects.create(
+            title='Ответили', description='...',
+            created_by=self.client_user)
+        UpdatedTicket.objects.create(ticket=answered, author=self.support,
+                                     Resolve='Уже делаем')
+
+        self.client.force_login(self.support)
+        response = self.client.get(self.url)
+        self.assertIn(overdue, response.context['overdue'])
+        self.assertIn(mine, response.context['my_tasks'])
+        self.assertIn(waiting, response.context['awaiting_reply'])
+        self.assertNotIn(answered, response.context['awaiting_reply'])
+
+
+# ---------------------------------------------------------------------------
+# Telegram-уведомления
+# ---------------------------------------------------------------------------
+
+
+class TelegramNotificationTest(TestCase):
+
+    def setUp(self):
+        self.author = User.objects.create_user('client', password='testpass123')
+        self.helper = User.objects.create_user(
+            'helper', password='testpass123', is_staff=True)
+
+    def _fake_urlopen(self):
+        """MagicMock для urlopen: возвращает {"ok": true}."""
+        from unittest import mock  # noqa: PLC0415
+        fake_response = mock.MagicMock()
+        fake_response.read.return_value = b'{"ok": true}'
+        patched = mock.patch('engine.telegram.urlopen')
+        mocked = patched.start()
+        self.addCleanup(patched.stop)
+        mocked.return_value.__enter__.return_value = fake_response
+        return mocked
+
+    @override_settings(TELEGRAM_BOT_TOKEN='', TELEGRAM_SUPPORT_CHAT_ID='')
+    def test_disabled_without_token(self):
+        mocked = self._fake_urlopen()
+        self.client.force_login(self.author)
+        self.client.post(reverse('ticket_create_url'), {
+            'title': 'Тикет', 'description': 'описание',
+            'priority': 3, 'status': 'Open', 'email_address': '',
+        })
+        mocked.assert_not_called()
+
+    @override_settings(TELEGRAM_BOT_TOKEN='token123',
+                       TELEGRAM_SUPPORT_CHAT_ID='555')
+    def test_new_ticket_notifies_support_chat(self):
+        mocked = self._fake_urlopen()
+        self.client.force_login(self.author)
+        self.client.post(reverse('ticket_create_url'), {
+            'title': 'Срочная заявка',
+            'description': 'описание',
+            'priority': 3,
+            'status': 'Open',
+            'email_address': '',
+        })
+        mocked.assert_called_once()
+        sent_data = urllib.parse.parse_qs(
+            mocked.call_args.kwargs['data'].decode())
+        self.assertEqual(sent_data['chat_id'], ['555'])
+        self.assertIn('Срочная заявка', sent_data['text'][0])
+
+    @override_settings(TELEGRAM_BOT_TOKEN='token123')
+    def test_resolve_notifies_author_with_chat_id(self):
+        UserSettings.objects.create(user=self.author, telegram_chat_id='777')
+        mocked = self._fake_urlopen()
+        ticket = Ticket.objects.create(title='Тикет', description='описание',
+                                       created_by=self.author)
+        self.client.force_login(self.helper)
+        self.client.post(
+            reverse('ticket_resolute_url', kwargs={'slug': ticket.slug}),
+            {'resolution': 'Готово'})
+        mocked.assert_called_once()
+        sent_data = urllib.parse.parse_qs(
+            mocked.call_args.kwargs['data'].decode())
+        self.assertEqual(sent_data['chat_id'], ['777'])
+        self.assertIn('решена', sent_data['text'][0])
+
+    def test_profile_saves_telegram_chat_id(self):
+        self.client.force_login(self.author)
+        self.client.post(reverse('profile_url'),
+                         {'telegram_chat_id': '999'})
+        settings_obj = UserSettings.objects.get(user=self.author)
+        self.assertEqual(settings_obj.telegram_chat_id, '999')
+
+
+# ---------------------------------------------------------------------------
+# Графики на странице статистики
+# ---------------------------------------------------------------------------
+
+
+class StatsChartsTest(TestCase):
+
+    def test_stats_page_contains_charts(self):
+        Category.objects.get_or_create(name='Оборудование')
+        response = self.client.get(reverse('ticket_stats_url'))
+        self.assertEqual(response.status_code, 200)
+        charts = response.context['charts_data']
+        self.assertEqual(len(charts['daily']), 14)
+        self.assertEqual(len(charts['status']), 3)
+        self.assertContains(response, 'chart-daily')
+        self.assertContains(response, 'vendor/chartjs/chart.umd.min.js')

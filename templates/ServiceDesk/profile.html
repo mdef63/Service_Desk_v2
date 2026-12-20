@@ -36,6 +36,37 @@
                     </div>
                 </div>
             </div>
+
+            <div class="card mt-3">
+                <div class="card-header">Telegram-уведомления</div>
+                <div class="card-body">
+                    {% if not telegram_enabled %}
+                        <p class="small text-muted mb-2">
+                            В сервисе не настроен бот уведомлений. Вы всё
+                            равно можете указать свой chat ID — уведомления
+                            появятся, когда администратор настроит бота.
+                        </p>
+                    {% endif %}
+                    <form method="post">
+                        {% csrf_token %}
+                        <div class="mb-2">
+                            <label class="form-label small" for="telegram_chat_id">
+                                Ваш Telegram chat ID
+                            </label>
+                            <input type="text" class="form-control form-control-sm"
+                                   id="telegram_chat_id" name="telegram_chat_id"
+                                   value="{{ telegram_chat_id }}"
+                                   placeholder="например 123456789">
+                            <div class="form-text">
+                                Узнайте свой ID у бота @userinfobot. Личные
+                                уведомления приходят при взятии тикета в работу
+                                и при его решении.
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-sm">Сохранить</button>
+                    </form>
+                </div>
+            </div>
         </div>
 
         <div class="col-lg-8">

@@ -1,4 +1,5 @@
 {% extends 'ServiceDesk/base_template.html' %}
+{% load static %}
 
 {% block title %}
     Статистика
@@ -65,56 +66,116 @@
         </div>
     </div>
 
-    {% if by_category or top_assignees %}
-        <div class="row g-3">
-            {% if by_category %}
-                <div class="col-md-6">
-                    <div class="card">
-                        <div class="card-header">Тикеты по категориям</div>
-                        <div class="card-body">
-                            <div class="table-responsive">
-                                <table class="table table-sm table-striped mb-0">
-                                    <thead>
-                                    <tr><th>Категория</th><th>Количество</th></tr>
-                                    </thead>
-                                    <tbody>
-                                    {% for row in by_category %}
-                                        <tr>
-                                            <td>{{ row.category__name }}</td>
-                                            <td>{{ row.count }}</td>
-                                        </tr>
-                                    {% endfor %}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
+    <div class="row g-3 mb-4">
+        <div class="col-lg-8">
+            <div class="card h-100">
+                <div class="card-header">Новые тикеты за 14 дней</div>
+                <div class="card-body">
+                    <canvas id="chart-daily" height="110"></canvas>
                 </div>
-            {% endif %}
-            {% if top_assignees %}
-                <div class="col-md-6">
-                    <div class="card">
-                        <div class="card-header">Нагрузка на поддержку (активные тикеты)</div>
-                        <div class="card-body">
-                            <div class="table-responsive">
-                                <table class="table table-sm table-striped mb-0">
-                                    <thead>
-                                    <tr><th>Исполнитель</th><th>Тикетов в работе</th></tr>
-                                    </thead>
-                                    <tbody>
-                                    {% for row in top_assignees %}
-                                        <tr>
-                                            <td>{{ row.assigned_to__username }}</td>
-                                            <td>{{ row.count }}</td>
-                                        </tr>
-                                    {% endfor %}
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            {% endif %}
+            </div>
         </div>
-    {% endif %}
+        <div class="col-lg-4">
+            <div class="card h-100">
+                <div class="card-header">Тикеты по статусам</div>
+                <div class="card-body">
+                    <canvas id="chart-status" height="220"></canvas>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header">Тикеты по категориям</div>
+                <div class="card-body">
+                    <canvas id="chart-categories" height="200"></canvas>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="card h-100">
+                <div class="card-header">Нагрузка на поддержку (активные тикеты)</div>
+                <div class="card-body">
+                    <canvas id="chart-assignees" height="200"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+{{ charts_data|json_script:'charts-data' }}
+{% endblock %}
+
+{% block extra_js %}
+    <script src="{% static 'vendor/chartjs/chart.umd.min.js' %}"></script>
+    <script>
+        (function () {
+            var data = JSON.parse(
+                document.getElementById('charts-data').textContent);
+            if (typeof Chart === 'undefined') return;
+
+            Chart.defaults.font.family = "'Segoe UI', system-ui, sans-serif";
+
+            new Chart(document.getElementById('chart-daily'), {
+                type: 'line',
+                data: {
+                    labels: data.daily.map(function (d) { return d.label; }),
+                    datasets: [{
+                        label: 'Новых тикетов',
+                        data: data.daily.map(function (d) { return d.count; }),
+                        borderColor: '#0d6efd',
+                        backgroundColor: 'rgba(13, 110, 253, 0.1)',
+                        fill: true,
+                        tension: 0.3,
+                    }],
+                },
+                options: {
+                    plugins: { legend: { display: false } },
+                    scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
+                },
+            });
+
+            new Chart(document.getElementById('chart-status'), {
+                type: 'doughnut',
+                data: {
+                    labels: data.status.map(function (d) { return d.label; }),
+                    datasets: [{
+                        data: data.status.map(function (d) { return d.count; }),
+                        backgroundColor: ['#0d6efd', '#ffc107', '#198754'],
+                    }],
+                },
+                options: { plugins: { legend: { position: 'bottom' } } },
+            });
+
+            new Chart(document.getElementById('chart-categories'), {
+                type: 'bar',
+                data: {
+                    labels: data.categories.map(function (d) { return d.label; }),
+                    datasets: [{
+                        label: 'Тикетов',
+                        data: data.categories.map(function (d) { return d.count; }),
+                        backgroundColor: '#6ea8fe',
+                    }],
+                },
+                options: {
+                    indexAxis: 'y',
+                    plugins: { legend: { display: false } },
+                    scales: { x: { beginAtZero: true, ticks: { precision: 0 } } },
+                },
+            });
+
+            new Chart(document.getElementById('chart-assignees'), {
+                type: 'bar',
+                data: {
+                    labels: data.assignees.map(function (d) { return d.label; }),
+                    datasets: [{
+                        label: 'Тикетов в работе',
+                        data: data.assignees.map(function (d) { return d.count; }),
+                        backgroundColor: '#20c997',
+                    }],
+                },
+                options: {
+                    plugins: { legend: { display: false } },
+                    scales: { y: { beginAtZero: true, ticks: { precision: 0 } } },
+                },
+            });
+        })();
+    </script>
 {% endblock %}

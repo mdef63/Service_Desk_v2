@@ -16,6 +16,7 @@ from .models import (
     TicketRating,
     TotpCredential,
     UpdatedTicket,
+    UserSettings,
 )
 from .stats import get_dashboard_stats
 
@@ -312,6 +313,11 @@ class TicketRatingAdmin(admin.ModelAdmin):
         return False
 
 
+class UserSettingsAdmin(admin.ModelAdmin):
+    list_display = ('user', 'telegram_chat_id')
+    search_fields = ('user__username',)
+
+
 # ---------------------------------------------------------------------------
 # Регистрация в сайте админки
 # ---------------------------------------------------------------------------
@@ -325,5 +331,6 @@ admin_site.register(CannedResponse, CannedResponseAdmin)
 admin_site.register(TotpCredential, TotpCredentialAdmin)
 admin_site.register(Notification, NotificationAdmin)
 admin_site.register(TicketRating, TicketRatingAdmin)
+admin_site.register(UserSettings, UserSettingsAdmin)
 admin_site.register(User, ServiceDeskUserAdmin)
 admin_site.register(Group, GroupAdmin)

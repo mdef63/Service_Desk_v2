@@ -2,6 +2,7 @@ from django.urls import path
 
 from .views import (
     AttachmentDelete,
+    SupportDashboard,
     TicketAssign,
     TicketAttach,
     TicketComment,
@@ -37,6 +38,7 @@ urlpatterns = [
     path('ticket-closed/', ticket_list_closed, name='ticket_list_closed_url'),
     path('my-tickets/', my_tickets, name='my_tickets_url'),
     path('kanban/', kanban, name='kanban_url'),
+    path('support/', SupportDashboard.as_view(), name='support_dashboard_url'),
     path('ticket/create/', TicketCreate.as_view(), name='ticket_create_url'),
     path('ticket/<str:slug>/resolute/', TicketResolute.as_view(), name='ticket_resolute_url'),
     path('ticket/<str:slug>/', TicketDetail.as_view(), name='ticket_detail_url'),

@@ -19,6 +19,7 @@ import re
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
+from engine import telegram
 from engine.models import Ticket
 from engine.priority import suggest_priority
 
@@ -98,13 +99,16 @@ class Command(BaseCommand):
         # Приоритет определяем автоматически по теме и тексту письма.
         priority, _matched = suggest_priority(f'{title} {body}')
 
-        return Ticket.objects.create(
+        ticket = Ticket.objects.create(
             title=title[:150],
             description=body[:15000],
             email_address=sender_email or None,
             priority=priority,
             priority_auto=True,
         )
+        # Уведомление в Telegram-чат поддержки (если настроен).
+        telegram.notify_new_ticket(ticket)
+        return ticket
 
     @staticmethod
     def extract_body(message):

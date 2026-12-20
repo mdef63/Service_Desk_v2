@@ -1,0 +1,138 @@
+{% extends 'ServiceDesk/base_template.html' %}
+
+{% block title %}
+    {{ page_title }}
+{% endblock %}
+
+{% block content %}
+    <h1 class="h3 mb-3">{{ page_title }}</h1>
+
+    <div class="row g-3 mb-3">
+        <div class="col-6 col-md-3">
+            <div class="card text-center">
+                <div class="card-body py-3">
+                    <div class="fs-3 fw-bold">{{ my_tasks|length }}</div>
+                    <div class="small text-muted">моих задач в работе</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card text-center {% if overdue %}border-danger{% endif %}">
+                <div class="card-body py-3">
+                    <div class="fs-3 fw-bold {% if overdue %}text-danger{% endif %}">{{ overdue|length }}</div>
+                    <div class="small text-muted">просрочен SLA</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card text-center">
+                <div class="card-body py-3">
+                    <div class="fs-3 fw-bold">{{ unassigned|length }}</div>
+                    <div class="small text-muted">без исполнителя</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card text-center">
+                <div class="card-body py-3">
+                    <div class="fs-3 fw-bold">{{ active_count }}</div>
+                    <div class="small text-muted">всего активных</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-lg-6">
+            <div class="card mb-3">
+                <div class="card-header">Мои задачи</div>
+                <div class="list-group list-group-flush">
+                    {% for ticket in my_tasks %}
+                        <a href="{{ ticket.get_absolute_url }}"
+                           class="list-group-item list-group-item-action py-2">
+                            <div class="d-flex justify-content-between">
+                                <span>#{{ ticket.id }} {{ ticket.title|truncatechars:60 }}</span>
+                                <span>
+                                    {% if ticket.is_overdue %}
+                                        <span class="badge bg-danger">SLA</span>
+                                    {% endif %}
+                                    <span class="badge {% if ticket.priority <= 2 %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
+                                        {{ ticket.get_priority_display }}
+                                    </span>
+                                </span>
+                            </div>
+                        </a>
+                    {% empty %}
+                        <div class="list-group-item text-muted small py-3">
+                            Нет назначенных на вас тикетов. Загляните в
+                            «Без исполнителя» справа.
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <div class="card mb-3">
+                <div class="card-header">Ожидают ответа поддержки</div>
+                <div class="list-group list-group-flush">
+                    {% for ticket in awaiting_reply %}
+                        <a href="{{ ticket.get_absolute_url }}"
+                           class="list-group-item list-group-item-action py-2">
+                            #{{ ticket.id }} {{ ticket.title|truncatechars:60 }}
+                            <span class="badge bg-info text-dark">клиент ждёт</span>
+                        </a>
+                    {% empty %}
+                        <div class="list-group-item text-muted small py-3">
+                            Все клиенты получают ответы. Отличная работа!
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-6">
+            <div class="card mb-3 {% if overdue %}border-danger{% endif %}">
+                <div class="card-header {% if overdue %}bg-danger text-white{% endif %}">
+                    Просрочен SLA
+                </div>
+                <div class="list-group list-group-flush">
+                    {% for ticket in overdue %}
+                        <a href="{{ ticket.get_absolute_url }}"
+                           class="list-group-item list-group-item-action py-2">
+                            <div class="d-flex justify-content-between">
+                                <span>#{{ ticket.id }} {{ ticket.title|truncatechars:50 }}</span>
+                                <span class="small text-muted">
+                                    до {{ ticket.deadline|date:'d.m H:i' }}
+                                </span>
+                            </div>
+                        </a>
+                    {% empty %}
+                        <div class="list-group-item text-muted small py-3">
+                            Просроченных тикетов нет.
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+
+            <div class="card mb-3">
+                <div class="card-header">Без исполнителя</div>
+                <div class="list-group list-group-flush">
+                    {% for ticket in unassigned %}
+                        <a href="{{ ticket.get_absolute_url }}"
+                           class="list-group-item list-group-item-action py-2">
+                            <div class="d-flex justify-content-between">
+                                <span>#{{ ticket.id }} {{ ticket.title|truncatechars:50 }}</span>
+                                <span class="badge {% if ticket.priority <= 2 %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
+                                    {{ ticket.get_priority_display }}
+                                </span>
+                            </div>
+                        </a>
+                    {% empty %}
+                        <div class="list-group-item text-muted small py-3">
+                            Все тикеты назначены.
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}

@@ -443,3 +443,29 @@ class TicketRating(models.Model):
 
     def __str__(self):
         return f'{self.stars}★ для тикета #{self.ticket_id}'
+
+
+class UserSettings(models.Model):
+    """Настройки пользователя: telegram-уведомления."""
+
+    user = models.OneToOneField(
+        User,
+        on_delete=models.CASCADE,
+        related_name='settings',
+        verbose_name=_('Пользователь'),
+    )
+
+    telegram_chat_id = models.CharField(
+        max_length=64,
+        blank=True,
+        verbose_name=_('Telegram chat ID'),
+        help_text='Необязательно: идентификатор чата для личных уведомлений '
+                  'о статусе ваших заявок',
+    )
+
+    class Meta:
+        verbose_name = _('Настройки пользователя')
+        verbose_name_plural = _('Настройки пользователей')
+
+    def __str__(self):
+        return f'Настройки {self.user.username}'

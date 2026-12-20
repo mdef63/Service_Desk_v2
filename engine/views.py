@@ -1,4 +1,5 @@
 import csv
+import datetime
 import io
 
 from django.conf import settings
@@ -9,12 +10,14 @@ from django.contrib.auth.models import User
 from django.core.mail import send_mail
 from django.core.paginator import Paginator
 from django.db.models import Avg, Count, Q
+from django.db.models.functions import TruncDate
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views import View
 from django.views.generic import DeleteView
 
+from . import telegram
 from .forms import TicketForm, TicketForm2, UpdatedTicketForm
 from .kb import find_related_articles
 from .models import (
@@ -26,6 +29,7 @@ from .models import (
     Notification,
     Ticket,
     TicketRating,
+    UserSettings,
 )
 from .notifications import notify
 from .priority import suggest_priority
@@ -338,6 +342,39 @@ def ticket_stats(request):
         .order_by('-count')[:5]
     )
 
+    # Динамика создания тикетов за последние 14 дней (для графика).
+    today = timezone.localdate()
+    days_ago = today - datetime.timedelta(days=13)
+    daily_counts = dict(
+        Ticket.objects.filter(created__date__gte=days_ago)
+        .annotate(day=TruncDate('created'))
+        .values('day')
+        .annotate(count=Count('pk'))
+        .values_list('day', 'count')
+    )
+    daily_series = [
+        {'date': (days_ago + datetime.timedelta(days=i)).strftime('%d.%m'),
+         'count': daily_counts.get(
+             days_ago + datetime.timedelta(days=i), 0)}
+        for i in range(14)
+    ]
+
+    # Данные для графиков (отдаются в шаблон одним JSON-блоком).
+    charts_data = {
+        'daily': [{'label': d['date'], 'count': d['count']}
+                  for d in daily_series],
+        'status': [
+            {'label': 'Открытые', 'count': stats['open']},
+            {'label': 'На рассмотрении', 'count': stats['resolved']},
+            {'label': 'Закрытые', 'count': stats['closed']},
+        ],
+        'categories': [{'label': row['category__name'], 'count': row['count']}
+                       for row in by_category],
+        'assignees': [{'label': row['assigned_to__username'],
+                       'count': row['count']}
+                      for row in top_assignees],
+    }
+
     return render(request, 'ServiceDesk/ticket_stats.html', context={
         'tickets_open': stats['open'],
         'tickets_closed': stats['closed'],
@@ -348,6 +385,8 @@ def ticket_stats(request):
         'tickets_overdue': stats['overdue'],
         'by_category': by_category,
         'top_assignees': top_assignees,
+        'daily_series': daily_series,
+        'charts_data': charts_data,
     })
 
 
@@ -414,6 +453,8 @@ class TicketCreate(View):
                 'Ваша проблема зарегистрирована',
                 f'Заявка «{new_ticket.title}» принята в работу. '
                 f'Номер тикета: {new_ticket.id}.')
+            # Уведомление в Telegram-чат поддержки (если настроен).
+            telegram.notify_new_ticket(new_ticket)
             return redirect(new_ticket)
 
         return render(request, 'ServiceDesk/ticket_create_form.html',
@@ -456,6 +497,8 @@ class TicketResolute(SupportRequiredMixin, View):
                 notify(ticket.created_by, 'resolved', ticket,
                        f'Ваша заявка «{ticket.title}» решена — '
                        f'поставьте оценку работе поддержки')
+            # Личное уведомление в Telegram (если у автора указан chat ID).
+            telegram.notify_ticket_resolved(ticket)
 
             return redirect(ticket)
 
@@ -588,12 +631,55 @@ class TicketAssign(SupportRequiredMixin, View):
             if assignee and assignee.pk != request.user.pk:
                 notify(assignee, 'assigned', ticket,
                        f'Вам назначена заявка «{ticket.title}»')
+            if assignee:
+                # Автору — личное уведомление в Telegram (если настроен).
+                telegram.notify_ticket_assigned(ticket)
         else:
             ticket.assigned_to = None
         ticket.modified = timezone.now()
         ticket.save(update_fields=['assigned_to', 'modified'])
         messages.success(request, 'Исполнитель обновлён.')
         return redirect(ticket)
+
+
+class SupportDashboard(SupportRequiredMixin, View):
+    """Рабочий стол поддержки: мои задачи, просрочки, без исполнителя,
+    тикеты, ожидающие ответа поддержки."""
+
+    def get(self, request):
+        user = request.user
+        active = (Ticket.objects.exclude(status='Closed')
+                  .select_related('created_by', 'assigned_to', 'category'))
+
+        # Мои задачи: назначены мне и не закрыты.
+        my_tasks = active.filter(assigned_to=user).order_by(
+            'priority', 'created')
+
+        # Просроченные по SLA (считаем по дедлайну тикета).
+        now = timezone.now()
+        overdue = [t for t in active if t.deadline and t.deadline < now]
+        overdue.sort(key=lambda t: t.deadline)
+
+        # Без исполнителя.
+        unassigned = active.filter(assigned_to__isnull=True).order_by(
+            'priority', 'created')[:10]
+
+        # Ожидают ответа поддержки: последний комментарий — от клиента.
+        awaiting_reply = []
+        for ticket in active.order_by('-modified')[:100]:
+            last_comment = ticket.comments.order_by('-date').first()
+            if last_comment and last_comment.author_id:
+                if not is_support(last_comment.author):
+                    awaiting_reply.append(ticket)
+
+        return render(request, 'ServiceDesk/support_dashboard.html', context={
+            'my_tasks': my_tasks,
+            'overdue': overdue[:10],
+            'unassigned': unassigned,
+            'awaiting_reply': awaiting_reply[:10],
+            'active_count': active.count(),
+            'page_title': 'Рабочий стол поддержки',
+        })
 
 
 def database(request):
@@ -706,17 +792,31 @@ def health(request):
 def profile(request):
     """Личный кабинет: статистика пользователя и быстрые ссылки."""
     user = request.user
+
+    # Сохранение telegram chat ID.
+    if request.method == 'POST':
+        chat_id = request.POST.get('telegram_chat_id', '').strip()[:64]
+        settings_obj, _created = UserSettings.objects.get_or_create(user=user)
+        settings_obj.telegram_chat_id = chat_id
+        settings_obj.save(update_fields=['telegram_chat_id'])
+        messages.success(request, 'Настройки сохранены.')
+        return redirect('profile_url')
+
     created = Ticket.objects.filter(created_by=user).count()
     assigned = Ticket.objects.filter(assigned_to=user).count()
     closed_for_user = Ticket.objects.filter(
         Q(created_by=user) | Q(assigned_to=user), status='Closed').count()
     ratings = TicketRating.objects.filter(user=user).aggregate(
         avg=Avg('stars'))
+    user_settings = getattr(user, 'settings', None)
     return render(request, 'ServiceDesk/profile.html', context={
         'created_count': created,
         'assigned_count': assigned,
         'closed_count': closed_for_user,
         'my_avg_stars': ratings['avg'],
+        'telegram_chat_id': (user_settings.telegram_chat_id
+                             if user_settings else ''),
+        'telegram_enabled': telegram.is_enabled(),
         'page_title': 'Личный кабинет',
     })
 

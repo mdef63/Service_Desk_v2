@@ -91,6 +91,12 @@ class Ticket(models.Model):
                                    help_text=_('Приоритет'),
                                    )
 
+    priority_auto = models.BooleanField(
+        default=False,
+        verbose_name=_('Приоритет определён автоматически'),
+        help_text='Приоритет вычислен по тексту заявки, а не выбран вручную',
+    )
+
     email_address = models.EmailField(
         blank=True,
         null=True,
@@ -258,3 +264,92 @@ class TotpCredential(models.Model):
 
     def __str__(self):
         return f'2FA для {self.user.username}'
+
+
+class KnowledgeArticle(models.Model):
+    """Статья базы знаний: типовая проблема и её решение."""
+
+    title = models.CharField(max_length=200, verbose_name=_('Заголовок'))
+
+    slug = AutoSlugField(
+        populate_from='title',
+        slugify=slugify,
+        unique=True,
+    )
+
+    summary = models.CharField(
+        max_length=300,
+        blank=True,
+        verbose_name=_('Краткое описание'),
+        help_text='Одно предложение для списка статей',
+    )
+
+    content = models.TextField(verbose_name=_('Решение'))
+
+    keywords = models.CharField(
+        max_length=500,
+        blank=True,
+        verbose_name=_('Ключевые слова'),
+        help_text='Слова через запятую, по ним ищутся подходящие статьи',
+    )
+
+    category = models.ForeignKey(
+        Category,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='articles',
+        verbose_name=_('Категория'),
+    )
+
+    author = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='articles',
+        verbose_name=_('Автор'),
+    )
+
+    published = models.BooleanField(default=True, verbose_name=_('Опубликовано'))
+
+    views = models.PositiveIntegerField(default=0, verbose_name=_('Просмотров'))
+
+    useful_count = models.PositiveIntegerField(
+        default=0, verbose_name=_('Отметок «полезно»'))
+
+    created = models.DateTimeField(auto_now_add=True)
+    modified = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = _('Статья базы знаний')
+        verbose_name_plural = _('База знаний')
+        ordering = ['category__name', 'title']
+
+    def __str__(self):
+        return self.title
+
+    def get_absolute_url(self):
+        return reverse('kb_article_detail_url', kwargs={'slug': self.slug})
+
+    def keyword_list(self):
+        """Ключевые слова списком (для поиска совпадений)."""
+        return [w.strip().lower() for w in self.keywords.split(',') if w.strip()]
+
+
+class CannedResponse(models.Model):
+    """Заготовка типового ответа для поддержки."""
+
+    title = models.CharField(max_length=150, verbose_name=_('Название'))
+
+    text = models.TextField(verbose_name=_('Текст'))
+
+    used_count = models.PositiveIntegerField(default=0, verbose_name=_('Использований'))
+
+    class Meta:
+        verbose_name = _('Заготовка ответа')
+        verbose_name_plural = _('Заготовки ответов')
+        ordering = ['title']
+
+    def __str__(self):
+        return self.title

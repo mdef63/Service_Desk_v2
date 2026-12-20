@@ -10,9 +10,15 @@ from .views import (
     TicketDetail,
     TicketResolute,
     TicketUpdate,
+    article_detail,
+    article_list,
+    article_suggestions,
+    article_useful,
     database,
+    health,
     kanban,
     my_tickets,
+    priority_suggest,
     ticket_export_csv,
     ticket_list_closed,
     ticket_list_open,
@@ -40,4 +46,13 @@ urlpatterns = [
     path('ticket/<str:slug>/attachment/<int:pk>/delete/', AttachmentDelete.as_view(), name='attachment_delete_url'),
     path('ticket-stats/', ticket_stats, name='ticket_stats_url'),
     path('export/csv/', ticket_export_csv, name='ticket_export_csv_url'),
+    # База знаний
+    path('knowledge/', article_list, name='kb_list_url'),
+    path('knowledge/<str:slug>/', article_detail, name='kb_article_detail_url'),
+    path('knowledge/<str:slug>/useful/', article_useful, name='kb_useful_url'),
+    # Подсказки (JSON) для формы создания тикета
+    path('suggest/articles/', article_suggestions, name='article_suggestions_url'),
+    path('suggest/priority/', priority_suggest, name='priority_suggest_url'),
+    # Мониторинг
+    path('health/', health, name='health_url'),
 ]

@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from .models import Attachment, Category, Ticket, UpdatedTicket
+from .models import Attachment, Category, KnowledgeArticle, Ticket, UpdatedTicket
 
 
 class CategorySerializer(serializers.ModelSerializer):
@@ -13,6 +13,16 @@ class AttachmentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Attachment
         fields = ['id', 'file', 'uploaded_by', 'uploaded']
+        read_only_fields = fields
+
+
+class ArticleSerializer(serializers.ModelSerializer):
+    category = CategorySerializer(read_only=True)
+
+    class Meta:
+        model = KnowledgeArticle
+        fields = ['id', 'slug', 'title', 'summary', 'content', 'keywords',
+                  'category', 'views', 'useful_count', 'created', 'modified']
         read_only_fields = fields
 
 

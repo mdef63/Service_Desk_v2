@@ -8,7 +8,7 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import Category, Ticket, TotpCredential, UpdatedTicket
+from .models import Category, KnowledgeArticle, Ticket, TotpCredential, UpdatedTicket
 
 
 class TicketModelTest(TestCase):
@@ -217,8 +217,9 @@ class SLATest(TestCase):
 class FiltersAndSortingTest(TestCase):
 
     def setUp(self):
-        self.hardware = Category.objects.create(name='Оборудование')
-        self.software = Category.objects.create(name='Софт')
+        # Категории уже есть в базе знаний (сид-миграция).
+        self.hardware, _ = Category.objects.get_or_create(name='Оборудование')
+        self.software, _ = Category.objects.get_or_create(name='Софт')
         Ticket.objects.create(title='Принтер', description='не печатает',
                               priority=3, category=self.hardware)
         Ticket.objects.create(title='Excel падает', description='при сохранении',
@@ -523,6 +524,154 @@ class LoginRateLimitTest(TestCase):
 
 
 # ---------------------------------------------------------------------------
+# Автоматический приоритет
+# ---------------------------------------------------------------------------
+
+
+class AutoPriorityTest(TestCase):
+
+    def create_url(self):
+        return reverse('ticket_create_url')
+
+    def test_critical_text_gets_priority_one(self):
+        response = self.client.post(self.create_url(), {
+            'title': 'Пожар в серверной',
+            'description': 'Идёт дым из шкафа, всё критично, срочно помогите',
+            'priority': 3,
+            'status': 'Open',
+            'email_address': '',
+            'priority_auto': 'on',
+        })
+        self.assertEqual(response.status_code, 302)
+        ticket = Ticket.objects.get(title='Пожар в серверной')
+        self.assertEqual(ticket.priority, 1)
+        self.assertTrue(ticket.priority_auto)
+
+    def test_neutral_text_gets_default(self):
+        self.client.post(self.create_url(), {
+            'title': 'Вопрос о порядке работы',
+            'description': 'Подскажите, как оформить отпуск',
+            'priority': 3,
+            'status': 'Open',
+            'email_address': '',
+            'priority_auto': 'on',
+        })
+        ticket = Ticket.objects.get(title='Вопрос о порядке работы')
+        self.assertEqual(ticket.priority, 3)
+        self.assertTrue(ticket.priority_auto)
+
+    def test_manual_priority_when_auto_unchecked(self):
+        self.client.post(self.create_url(), {
+            'title': 'Пожар в серверной',
+            'description': 'Дым из шкафа',
+            'priority': 5,
+            'status': 'Open',
+            'email_address': '',
+        })
+        ticket = Ticket.objects.get(title='Пожар в серверной')
+        self.assertEqual(ticket.priority, 5)
+        self.assertFalse(ticket.priority_auto)
+
+    def test_suggest_endpoint(self):
+        response = self.client.get(
+            reverse('priority_suggest_url'), {'text': 'Сервер не отвечает'})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['priority'], 1)
+
+
+# ---------------------------------------------------------------------------
+# База знаний
+# ---------------------------------------------------------------------------
+
+
+class KnowledgeBaseTest(TestCase):
+
+    def test_list_renders_seed_articles(self):
+        response = self.client.get(reverse('kb_list_url'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Принтер не печатает')
+
+    def test_search(self):
+        response = self.client.get(reverse('kb_list_url'),
+                                   {'search': 'принтер'})
+        titles = [a.title for a in response.context['articles'].object_list]
+        self.assertIn('Принтер не печатает', titles)
+
+    def test_detail_increments_views(self):
+        article = KnowledgeArticle.objects.filter(
+            title='Принтер не печатает').first()
+        before = article.views
+        response = self.client.get(article.get_absolute_url())
+        self.assertEqual(response.status_code, 200)
+        article.refresh_from_db()
+        self.assertEqual(article.views, before + 1)
+
+    def test_useful_button(self):
+        article = KnowledgeArticle.objects.filter(
+            title='Принтер не печатает').first()
+        before = article.useful_count
+        response = self.client.post(
+            reverse('kb_useful_url', kwargs={'slug': article.slug}))
+        self.assertEqual(response.status_code, 302)
+        article.refresh_from_db()
+        self.assertEqual(article.useful_count, before + 1)
+
+    def test_ticket_detail_shows_related_articles(self):
+        ticket = Ticket.objects.create(
+            title='Принтер не печатает',
+            description='Картридж кончился, не печатает документы')
+        response = self.client.get(ticket.get_absolute_url())
+        related = response.context['related_articles']
+        titles = [article.title for article, _ in related]
+        self.assertIn('Принтер не печатает', titles)
+
+    def test_article_suggestions_endpoint(self):
+        response = self.client.get(
+            reverse('article_suggestions_url'),
+            {'text': 'не работает принтер'})
+        self.assertEqual(response.status_code, 200)
+        articles = response.json()['articles']
+        self.assertTrue(articles)
+        self.assertEqual(articles[0]['title'], 'Принтер не печатает')
+
+    def test_articles_api(self):
+        response = self.client.get('/api/articles/')
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data['count'], KnowledgeArticle.objects.count())
+
+
+# ---------------------------------------------------------------------------
+# Прочие улучшения
+# ---------------------------------------------------------------------------
+
+
+class HealthCheckTest(TestCase):
+
+    def test_health_endpoint(self):
+        response = self.client.get(reverse('health_url'))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['status'], 'ok')
+
+
+class CannedResponseTest(TestCase):
+
+    def test_canned_responses_available_on_detail(self):
+        ticket = Ticket.objects.create(title='Тикет', description='Описание')
+        response = self.client.get(ticket.get_absolute_url())
+        self.assertEqual(len(response.context['canned_responses']), 5)
+
+    def test_admin_pages_for_new_models(self):
+        admin = User.objects.create_superuser('root2', 'r2@example.com',
+                                              'testpass123')
+        self.client.force_login(admin)
+        self.assertEqual(
+            self.client.get('/admin/engine/knowledgearticle/').status_code, 200)
+        self.assertEqual(
+            self.client.get('/admin/engine/cannedresponse/').status_code, 200)
+
+
+# ---------------------------------------------------------------------------
 # Админка
 # ---------------------------------------------------------------------------
 
@@ -595,7 +744,7 @@ class AdminTest(TestCase):
         self.assertContains(response, 'root')
 
     def test_category_admin_renders(self):
-        Category.objects.create(name='Оборудование')
+        Category.objects.get_or_create(name='Оборудование')
         self.login()
         response = self.client.get('/admin/engine/category/')
         self.assertEqual(response.status_code, 200)

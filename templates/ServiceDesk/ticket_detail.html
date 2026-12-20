@@ -45,6 +45,16 @@
                     {% endfor %}
 
                     {% if user.is_authenticated %}
+                        {% if canned_responses %}
+                            <div class="mb-2">
+                                <select class="form-select form-select-sm" id="canned-select">
+                                    <option value="">— вставить заготовку ответа —</option>
+                                    {% for canned in canned_responses %}
+                                        <option value="{{ canned.text|escapejs }}">{{ canned.title }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        {% endif %}
                         <form method="post" action="{% url 'ticket_comment_url' slug=ticket.slug %}" class="mt-3">
                             {% csrf_token %}
                             <div class="mb-2">{{ comment_form.Resolve }}</div>
@@ -114,11 +124,17 @@
                     </li>
                     <li class="list-group-item d-flex justify-content-between">
                         <span>Приоритет</span>
-                        {% if ticket.priority <= 2 %}
-                            <span class="badge bg-danger">{{ ticket.get_priority_display }}</span>
-                        {% else %}
-                            <span class="badge bg-success">{{ ticket.get_priority_display }}</span>
-                        {% endif %}
+                        <span>
+                            {% if ticket.priority <= 2 %}
+                                <span class="badge bg-danger">{{ ticket.get_priority_display }}</span>
+                            {% else %}
+                                <span class="badge bg-success">{{ ticket.get_priority_display }}</span>
+                            {% endif %}
+                            {% if ticket.priority_auto %}
+                                <span class="badge bg-info text-dark"
+                                      title="Приоритет вычислен автоматически по тексту заявки">авто</span>
+                            {% endif %}
+                        </span>
                     </li>
                     <li class="list-group-item d-flex justify-content-between">
                         <span>Категория</span><span>{{ ticket.category|default:'—' }}</span>
@@ -160,6 +176,20 @@
                 </ul>
             </div>
 
+            {% if related_articles %}
+                <div class="card mb-3">
+                    <div class="card-header">Возможные решения (база знаний)</div>
+                    <div class="list-group list-group-flush">
+                        {% for article, score in related_articles %}
+                            <a href="{{ article.get_absolute_url }}" target="_blank"
+                               class="list-group-item list-group-item-action py-2">
+                                {{ article.title }}
+                            </a>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endif %}
+
             {% if can_edit %}
                 <div class="card mb-3">
                     <div class="card-header">Действия</div>
@@ -197,4 +227,20 @@
             {% endif %}
         </div>
     </div>
+{% endblock %}
+
+{% block extra_js %}
+    <script>
+        (function () {
+            var select = document.getElementById('canned-select');
+            if (!select) return;
+            select.addEventListener('change', function () {
+                var textarea = document.getElementById('id_Resolve');
+                if (textarea && select.value) {
+                    textarea.value = select.value;
+                    textarea.focus();
+                }
+            });
+        })();
+    </script>
 {% endblock %}

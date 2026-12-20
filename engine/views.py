@@ -8,14 +8,23 @@ from django.contrib.auth.models import User
 from django.core.mail import send_mail
 from django.core.paginator import Paginator
 from django.db.models import Count, Q
-from django.http import HttpResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views import View
 from django.views.generic import DeleteView
 
 from .forms import TicketForm, TicketForm2, UpdatedTicketForm
-from .models import PRIORITY_CHOICES, STATUS_CHOICES, Category, Ticket
+from .kb import find_related_articles
+from .models import (
+    PRIORITY_CHOICES,
+    STATUS_CHOICES,
+    CannedResponse,
+    Category,
+    KnowledgeArticle,
+    Ticket,
+)
+from .priority import suggest_priority
 
 # ---------------------------------------------------------------------------
 # Роли и доступ
@@ -315,6 +324,16 @@ def ticket_stats(request):
     )
 
     metric_hours = stats['avg_resolution_hours']
+
+    # Топ исполнителей по числу тикетов в работе.
+    top_assignees = (
+        Ticket.objects.exclude(assigned_to__isnull=True)
+        .exclude(status='Closed')
+        .values('assigned_to__username')
+        .annotate(count=Count('pk'))
+        .order_by('-count')[:5]
+    )
+
     return render(request, 'ServiceDesk/ticket_stats.html', context={
         'tickets_open': stats['open'],
         'tickets_closed': stats['closed'],
@@ -324,6 +343,7 @@ def ticket_stats(request):
         'metric_minutes': metric_hours * 60,
         'tickets_overdue': stats['overdue'],
         'by_category': by_category,
+        'top_assignees': top_assignees,
     })
 
 
@@ -347,6 +367,9 @@ class TicketDetail(View):
             'can_edit': can_edit_ticket(request.user, ticket),
             'support_users': User.objects.filter(
                 is_staff=True) | User.objects.filter(groups__name='Support'),
+            'canned_responses': CannedResponse.objects.all(),
+            'related_articles': find_related_articles(
+                f'{ticket.title} {ticket.description}'),
         })
 
 
@@ -363,6 +386,16 @@ class TicketCreate(View):
             new_ticket = bound_form.save(commit=False)
             if request.user.is_authenticated:
                 new_ticket.created_by = request.user
+
+            # Автоматический приоритет по тексту заявки.
+            if bound_form.cleaned_data.get('priority_auto'):
+                priority, matched = suggest_priority(
+                    f'{new_ticket.title} {new_ticket.description}')
+                new_ticket.priority = priority
+                new_ticket.priority_auto = True
+            else:
+                new_ticket.priority_auto = False
+
             new_ticket.save()
             save_attachments(request, new_ticket)
             notify_by_email(
@@ -383,7 +416,11 @@ class TicketResolute(SupportRequiredMixin, View):
         bound_form = TicketForm2(instance=ticket)
         return render(request, 'ServiceDesk/ticket_resolution.html',
                       context={'form2': bound_form, 'ticket': ticket,
-                               'form': bound_form2})
+                               'form': bound_form2,
+                               'canned_responses': CannedResponse.objects.all(),
+                               'related_articles': find_related_articles(
+                                   f'{ticket.title} {ticket.description}'),
+                               })
 
     def post(self, request, slug):
         ticket = get_object_or_404(Ticket, slug__exact=slug)
@@ -423,6 +460,16 @@ class TicketUpdate(TicketOwnerOrSupportRequiredMixin, View):
             # `created` не должно меняться, `modified` — время обновления.
             ticket = bound_form.save(commit=False)
             ticket.modified = timezone.now()
+
+            # Автоматический приоритет по тексту заявки.
+            if bound_form.cleaned_data.get('priority_auto'):
+                priority, _matched = suggest_priority(
+                    f'{ticket.title} {ticket.description}')
+                ticket.priority = priority
+                ticket.priority_auto = True
+            else:
+                ticket.priority_auto = False
+
             ticket.save()
 
             notify_by_email(
@@ -523,3 +570,98 @@ def database(request):
     page, base_query = paginate(request, tickets, per_page=10)
     return render(request, 'ServiceDesk/index3.html',
                   context={'tickets': page, 'base_query': base_query})
+
+
+# ---------------------------------------------------------------------------
+# База знаний
+# ---------------------------------------------------------------------------
+
+def article_list(request):
+    """Список статей базы знаний с поиском и фильтром по категориям."""
+    articles = KnowledgeArticle.objects.filter(
+        published=True).select_related('category')
+
+    search = request.GET.get('search', '').strip()
+    if search:
+        articles = articles.filter(
+            Q(title__icontains=search)
+            | Q(summary__icontains=search)
+            | Q(content__icontains=search)
+            | Q(keywords__icontains=search)
+        )
+
+    category = request.GET.get('category', '')
+    if category.isdigit():
+        articles = articles.filter(category_id=int(category))
+
+    page, base_query = paginate(request, articles, per_page=10)
+    return render(request, 'ServiceDesk/kb_list.html', context={
+        'articles': page,
+        'base_query': base_query,
+        'search': search,
+        'categories': Category.objects.filter(
+            articles__published=True).distinct(),
+        'category': category,
+        'page_title': 'База знаний',
+    })
+
+
+def article_detail(request, slug):
+    """Страница статьи + счётчик просмотров и «похожие» статьи."""
+    article = get_object_or_404(KnowledgeArticle, slug=slug, published=True)
+    if request.method == 'GET':
+        KnowledgeArticle.objects.filter(pk=article.pk).update(
+            views=article.views + 1)
+        article.views += 1
+    return render(request, 'ServiceDesk/kb_detail.html', context={
+        'article': article,
+        'similar_articles': [
+            pair for pair in find_related_articles(article.title, limit=5)
+            if pair[0].pk != article.pk
+        ][:4],
+        'page_title': article.title,
+    })
+
+
+def article_useful(request, slug):
+    """Отметка «статья помогла» (POST)."""
+    if request.method != 'POST':
+        return redirect('kb_article_detail_url', slug=slug)
+    article = get_object_or_404(KnowledgeArticle, slug=slug, published=True)
+    KnowledgeArticle.objects.filter(pk=article.pk).update(
+        useful_count=article.useful_count + 1)
+    messages.success(request, 'Спасибо! Отметка учтена.')
+    return redirect(article)
+
+
+def article_suggestions(request):
+    """JSON-подсказки статей по тексту (для формы создания тикета).
+
+    GET ?text=... → [{"title": ..., "url": ..., "summary": ...}, ...]
+    """
+    text = request.GET.get('text', '')
+    articles = find_related_articles(text, limit=5)
+    return JsonResponse({'articles': [
+        {
+            'title': article.title,
+            'url': article.get_absolute_url(),
+            'summary': article.summary,
+            'score': score,
+        }
+        for article, score in articles
+    ]})
+
+
+def priority_suggest(request):
+    """JSON: рекомендуемый приоритет по тексту заявки.
+
+    GET ?text=... → {"priority": 2, "matched": ["не работает", ...]}
+    """
+    text = request.GET.get('text', '')
+    priority, matched = suggest_priority(text)
+    return JsonResponse({'priority': priority, 'matched': matched[:5]})
+
+
+def health(request):
+    """Точка health-check для мониторинга."""
+    return JsonResponse({'status': 'ok', 'service': 'service-desk'})

@@ -7,6 +7,7 @@ router = DefaultRouter()
 router.register(r'tickets', api.TicketViewSet, basename='ticket')
 router.register(r'categories', api.CategoryViewSet, basename='category')
 router.register(r'comments', api.CommentViewSet, basename='comment')
+router.register(r'articles', api.ArticleViewSet, basename='article')
 
 urlpatterns = [
     path('', include(router.urls)),

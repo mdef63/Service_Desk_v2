@@ -1,0 +1,21 @@
+{% extends 'ServiceDesk/base_template.html' %}
+
+{% block title %}
+    Доступ запрещён
+{% endblock %}
+
+{% block content %}
+    <div class="row">
+        <div class="col-lg-6">
+            <h1 class="h3">403 — Доступ запрещён</h1>
+            <p class="text-muted">
+                У вас нет прав для просмотра этой страницы.
+                Если вам нужна помощь — создайте тикет или обратитесь
+                к сотруднику поддержки.
+            </p>
+            <a href="{% url 'ticket_list_open_url' %}" class="btn btn-primary">
+                К списку тикетов
+            </a>
+        </div>
+    </div>
+{% endblock %}

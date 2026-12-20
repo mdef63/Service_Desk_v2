@@ -19,8 +19,9 @@ from rest_framework import permissions, viewsets
 from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.renderers import BrowsableAPIRenderer, JSONRenderer
 
-from .models import Category, Ticket, UpdatedTicket
+from .models import Category, KnowledgeArticle, Ticket, UpdatedTicket
 from .serializers import (
+    ArticleSerializer,
     CategorySerializer,
     CommentSerializer,
     TicketSerializer,
@@ -84,3 +85,17 @@ class CommentViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         serializer.save(author=self.request.user)
+
+
+class ArticleViewSet(viewsets.ReadOnlyModelViewSet):
+    """Статьи базы знаний: только чтение, поиск по тексту."""
+
+    queryset = (KnowledgeArticle.objects
+                .filter(published=True)
+                .select_related('category'))
+    serializer_class = ArticleSerializer
+    permission_classes = [permissions.AllowAny]
+    filter_backends = [SearchFilter, OrderingFilter]
+    search_fields = ['title', 'summary', 'content', 'keywords']
+    ordering_fields = ['title', 'created', 'modified', 'views', 'useful_count']
+    ordering = ['title']

@@ -17,10 +17,13 @@ from engine.auth_views import (
     two_factor_setup,
     two_factor_verify,
 )
+from engine.views import health
 from service_desk.views import redirect_block
 
 urlpatterns = [
     path('', redirect_block),  ###ЭТО КОСТЫЛЬ НЕ ТРОГАТЬ!!!!!
+    # Точка health-check для мониторинга (стучится в /health/).
+    path('health/', health, name='health_url'),
     # Админка Service Desk: брендинг, дашборд, расширенные списки.
     path('admin/', admin_site.urls),
     # Встроенная аутентификация Django: вход, выход, сброс пароля.

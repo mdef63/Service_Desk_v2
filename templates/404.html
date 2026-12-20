@@ -1,0 +1,22 @@
+{% extends 'ServiceDesk/base_template.html' %}
+
+{% block title %}
+    Страница не найдена
+{% endblock %}
+
+{% block content %}
+    <div class="row">
+        <div class="col-lg-6">
+            <h1 class="h3">404 — Страница не найдена</h1>
+            <p class="text-muted">
+                К сожалению, такой страницы не существует или она была перемещена.
+            </p>
+            <a href="{% url 'ticket_list_open_url' %}" class="btn btn-primary">
+                К списку тикетов
+            </a>
+            <a href="{% url 'kb_list_url' %}" class="btn btn-outline-secondary">
+                В базу знаний
+            </a>
+        </div>
+    </div>
+{% endblock %}

@@ -65,26 +65,56 @@
         </div>
     </div>
 
-    {% if by_category %}
-        <div class="card">
-            <div class="card-header">Тикеты по категориям</div>
-            <div class="card-body">
-                <div class="table-responsive">
-                    <table class="table table-sm table-striped mb-0">
-                        <thead>
-                        <tr><th>Категория</th><th>Количество</th></tr>
-                        </thead>
-                        <tbody>
-                        {% for row in by_category %}
-                            <tr>
-                                <td>{{ row.category__name }}</td>
-                                <td>{{ row.count }}</td>
-                            </tr>
-                        {% endfor %}
-                        </tbody>
-                    </table>
+    {% if by_category or top_assignees %}
+        <div class="row g-3">
+            {% if by_category %}
+                <div class="col-md-6">
+                    <div class="card">
+                        <div class="card-header">Тикеты по категориям</div>
+                        <div class="card-body">
+                            <div class="table-responsive">
+                                <table class="table table-sm table-striped mb-0">
+                                    <thead>
+                                    <tr><th>Категория</th><th>Количество</th></tr>
+                                    </thead>
+                                    <tbody>
+                                    {% for row in by_category %}
+                                        <tr>
+                                            <td>{{ row.category__name }}</td>
+                                            <td>{{ row.count }}</td>
+                                        </tr>
+                                    {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
                 </div>
-            </div>
+            {% endif %}
+            {% if top_assignees %}
+                <div class="col-md-6">
+                    <div class="card">
+                        <div class="card-header">Нагрузка на поддержку (активные тикеты)</div>
+                        <div class="card-body">
+                            <div class="table-responsive">
+                                <table class="table table-sm table-striped mb-0">
+                                    <thead>
+                                    <tr><th>Исполнитель</th><th>Тикетов в работе</th></tr>
+                                    </thead>
+                                    <tbody>
+                                    {% for row in top_assignees %}
+                                        <tr>
+                                            <td>{{ row.assigned_to__username }}</td>
+                                            <td>{{ row.count }}</td>
+                                        </tr>
+                                    {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            {% endif %}
         </div>
     {% endif %}
 {% endblock %}

@@ -6,7 +6,15 @@ from django.utils import timezone
 from django.utils.html import format_html
 from simple_history.admin import SimpleHistoryAdmin
 
-from .models import Attachment, Category, Ticket, TotpCredential, UpdatedTicket
+from .models import (
+    Attachment,
+    CannedResponse,
+    Category,
+    KnowledgeArticle,
+    Ticket,
+    TotpCredential,
+    UpdatedTicket,
+)
 from .stats import get_dashboard_stats
 
 # ---------------------------------------------------------------------------
@@ -253,6 +261,22 @@ class AttachmentAdmin(admin.ModelAdmin):
                            obj.file.url, obj.file.name)
 
 
+class KnowledgeArticleAdmin(admin.ModelAdmin):
+    list_display = ('title', 'category', 'published', 'views', 'useful_count',
+                    'modified')
+    list_filter = ('category', 'published')
+    search_fields = ('title', 'summary', 'content', 'keywords')
+    prepopulated_fields = {'slug': ('title',)}
+    readonly_fields = ('views', 'useful_count', 'created', 'modified')
+    date_hierarchy = 'created'
+    list_per_page = 25
+
+
+class CannedResponseAdmin(admin.ModelAdmin):
+    list_display = ('title', 'used_count')
+    search_fields = ('title', 'text')
+
+
 class TotpCredentialAdmin(admin.ModelAdmin):
     list_display = ('user', 'created')
     search_fields = ('user__username',)
@@ -270,6 +294,8 @@ admin_site.register(Ticket, TicketAdmin)
 admin_site.register(Category, CategoryAdmin)
 admin_site.register(UpdatedTicket, UpdatedTicketAdmin)
 admin_site.register(Attachment, AttachmentAdmin)
+admin_site.register(KnowledgeArticle, KnowledgeArticleAdmin)
+admin_site.register(CannedResponse, CannedResponseAdmin)
 admin_site.register(TotpCredential, TotpCredentialAdmin)
 admin_site.register(User, ServiceDeskUserAdmin)
 admin_site.register(Group, GroupAdmin)

@@ -20,6 +20,17 @@
             <form action="{{ ticket.get_resolute_url }}" method="post">
                 {% csrf_token %}
 
+                {% if canned_responses %}
+                    <div class="mb-3">
+                        <select class="form-select form-select-sm" id="canned-select">
+                            <option value="">— вставить заготовку ответа —</option>
+                            {% for canned in canned_responses %}
+                                <option value="{{ canned.text|escapejs }}">{{ canned.title }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                {% endif %}
+
                 {% for field in form2 %}
                     <div class="mb-3">
                         <label class="form-label" for="{{ field.id_for_label }}">{{ field.label|default:'Решение' }}</label>
@@ -34,5 +45,37 @@
                 <a href="{{ ticket.get_absolute_url }}" class="btn btn-outline-secondary">Отмена</a>
             </form>
         </div>
+
+        <div class="col-lg-4">
+            {% if related_articles %}
+                <div class="card mb-3">
+                    <div class="card-header">Возможные решения (база знаний)</div>
+                    <div class="list-group list-group-flush">
+                        {% for article, score in related_articles %}
+                            <a href="{{ article.get_absolute_url }}" target="_blank"
+                               class="list-group-item list-group-item-action py-2">
+                                {{ article.title }}
+                            </a>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endif %}
+        </div>
     </div>
+{% endblock %}
+
+{% block extra_js %}
+    <script>
+        (function () {
+            var select = document.getElementById('canned-select');
+            if (!select) return;
+            select.addEventListener('change', function () {
+                var textarea = document.getElementById('id_resolution');
+                if (textarea && select.value) {
+                    textarea.value = select.value;
+                    textarea.focus();
+                }
+            });
+        })();
+    </script>
 {% endblock %}

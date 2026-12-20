@@ -8,6 +8,15 @@ from .models import Ticket, UpdatedTicket
 class TicketForm(forms.ModelForm):
     """Форма создания/редактирования тикета."""
 
+    priority_auto = forms.BooleanField(
+        required=False,
+        initial=True,
+        label='Определить приоритет автоматически',
+        help_text='Приоритет будет вычислен по тексту заявки; '
+                  'если снять галочку — выберите вручную',
+        widget=forms.CheckboxInput(attrs={'class': 'form-check-input'}),
+    )
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         # Исполнителем может быть только сотрудник поддержки.
@@ -16,6 +25,9 @@ class TicketForm(forms.ModelForm):
             | User.objects.filter(groups__name='Support')
         ).distinct()
         self.fields['assigned_to'].queryset = support_users
+        # При редактировании галочка отражает текущее состояние тикета.
+        if self.instance and self.instance.pk:
+            self.fields['priority_auto'].initial = self.instance.priority_auto
 
     class Meta:
         model = Ticket

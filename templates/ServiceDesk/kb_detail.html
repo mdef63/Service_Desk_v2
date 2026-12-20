@@ -1,0 +1,71 @@
+{% extends 'ServiceDesk/base_template.html' %}
+{% load humanize %}
+
+{% block title %}
+    {{ article.title }}
+{% endblock %}
+
+{% block content %}
+    <nav aria-label="хлебные крошки">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="{% url 'kb_list_url' %}">База знаний</a></li>
+            {% if article.category %}
+                <li class="breadcrumb-item">{{ article.category.name }}</li>
+            {% endif %}
+            <li class="breadcrumb-item active" aria-current="page">{{ article.title }}</li>
+        </ol>
+    </nav>
+
+    <div class="row">
+        <div class="col-lg-8">
+            <article>
+                <h1 class="h3">{{ article.title }}</h1>
+                <p class="text-muted small">
+                    {% if article.category %}{{ article.category.name }} · {% endif %}
+                    обновлено {{ article.modified|naturaltime }} ·
+                    просмотров: {{ article.views }}
+                </p>
+                {% if article.summary %}
+                    <p class="lead">{{ article.summary }}</p>
+                {% endif %}
+                <div class="mb-4">
+                    {{ article.content|linebreaks }}
+                </div>
+            </article>
+
+            <div class="card mb-3">
+                <div class="card-body d-flex justify-content-between align-items-center">
+                    <span>Статья помогла?</span>
+                    <form method="post" action="{% url 'kb_useful_url' slug=article.slug %}" class="d-inline">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-outline-success btn-sm">
+                            Да, полезно ({{ article.useful_count }})
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <p class="text-muted">
+                Не помогло? <a href="{% url 'ticket_create_url' %}">Создайте тикет</a> —
+                поддержка разберётся.
+            </p>
+        </div>
+
+        <div class="col-lg-4">
+            {% if similar_articles %}
+                <div class="card">
+                    <div class="card-header">Похожие статьи</div>
+                    <div class="list-group list-group-flush">
+                        {% for similar, score in similar_articles %}
+                            <a href="{{ similar.get_absolute_url }}"
+                               class="list-group-item list-group-item-action py-2
+                                      {% if similar.pk == article.pk %}active{% endif %}">
+                                {{ similar.title }}
+                            </a>
+                        {% endfor %}
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+{% endblock %}

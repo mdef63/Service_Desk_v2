@@ -20,6 +20,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
 from engine.models import Ticket
+from engine.priority import suggest_priority
 
 
 class Command(BaseCommand):
@@ -94,10 +95,15 @@ class Command(BaseCommand):
             # Такое письмо уже обрабатывалось ранее.
             return None
 
+        # Приоритет определяем автоматически по теме и тексту письма.
+        priority, _matched = suggest_priority(f'{title} {body}')
+
         return Ticket.objects.create(
             title=title[:150],
             description=body[:15000],
             email_address=sender_email or None,
+            priority=priority,
+            priority_auto=True,
         )
 
     @staticmethod

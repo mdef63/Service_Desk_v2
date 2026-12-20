@@ -8,7 +8,7 @@
     <div class="row">
         <div class="col-lg-7">
             <h1 class="h3 mb-3">Создать тикет</h1>
-            <form action="{% url 'ticket_create_url' %}" method="post" enctype="multipart/form-data">
+            <form action="{% url 'ticket_create_url' %}" method="post" enctype="multipart/form-data" id="ticket-create-form">
                 {% csrf_token %}
 
                 {% if form.non_field_errors %}
@@ -17,16 +17,37 @@
 
                 {% for field in form %}
                     <div class="mb-3">
-                        <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
-                        {% if field.errors %}
-                            <div class="text-danger small mb-1">{{ field.errors }}</div>
-                        {% endif %}
-                        {{ field }}
-                        {% if field.help_text %}
-                            <div class="form-text">{{ field.help_text }}</div>
+                        {% if field.field.widget.input_type == 'checkbox' %}
+                            <div class="form-check">
+                                {{ field }}
+                                <label class="form-check-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                                {% if field.help_text %}
+                                    <div class="form-text">{{ field.help_text }}</div>
+                                {% endif %}
+                            </div>
+                        {% else %}
+                            <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                            {% if field.errors %}
+                                <div class="text-danger small mb-1">{{ field.errors }}</div>
+                            {% endif %}
+                            {{ field }}
+                            {% if field.help_text %}
+                                <div class="form-text">{{ field.help_text }}</div>
+                            {% endif %}
                         {% endif %}
                     </div>
                 {% endfor %}
+
+                {# Подсказка о рекомендуемом приоритете (заполняется JS) #}
+                <div id="priority-hint" class="alert alert-info py-2 d-none" style="display: none;"></div>
+
+                {# Похожие статьи базы знаний (заполняется JS) #}
+                <div id="kb-suggestions" class="mb-3" style="display: none;">
+                    <div class="card">
+                        <div class="card-header py-2">Возможно, проблема уже решена — база знаний:</div>
+                        <div class="list-group list-group-flush" id="kb-suggestions-list"></div>
+                    </div>
+                </div>
 
                 <div class="mb-3">
                     <label class="form-label" for="id_attachments">Вложения (скриншоты и т.п.)</label>
@@ -40,4 +61,82 @@
             </form>
         </div>
     </div>
+{% endblock %}
+
+{% block extra_js %}
+    <script>
+        (function () {
+            'use strict';
+
+            var priorityUrl = "{% url 'priority_suggest_url' %}";
+            var articlesUrl = "{% url 'article_suggestions_url' %}";
+            var hint = document.getElementById('priority-hint');
+            var kbBox = document.getElementById('kb-suggestions');
+            var kbList = document.getElementById('kb-suggestions-list');
+            var autoCheckbox = document.getElementById('id_priority_auto');
+            var titleField = document.getElementById('id_title');
+            var descField = document.getElementById('id_description');
+            if (!titleField || !descField) return;
+
+            var timer = null;
+            function currentText() {
+                return titleField.value + ' ' + descField.value;
+            }
+
+            function fetchJson(url) {
+                return fetch(url).then(function (r) { return r.json(); });
+            }
+
+            function updateHints() {
+                var text = currentText().trim();
+                if (text.length < 5) {
+                    hint.style.display = 'none';
+                    kbBox.style.display = 'none';
+                    return;
+                }
+
+                // Рекомендуемый приоритет.
+                fetchJson(priorityUrl + '?text=' + encodeURIComponent(text))
+                    .then(function (data) {
+                        var names = {1: 'Критический', 2: 'Высокий', 3: 'Нормальный', 4: 'Низкий', 5: 'Очень низкий'};
+                        if (data.priority !== 3) {
+                            hint.textContent = 'По тексту заявка похожа на приоритет «' + names[data.priority] + '». ' +
+                                'Галочка «Определить приоритет автоматически» учтёт это.';
+                            hint.style.display = 'block';
+                        } else {
+                            hint.style.display = 'none';
+                        }
+                    })
+                    .catch(function () { hint.style.display = 'none'; });
+
+                // Похожие статьи.
+                fetchJson(articlesUrl + '?text=' + encodeURIComponent(text))
+                    .then(function (data) {
+                        kbList.innerHTML = '';
+                        if (!data.articles.length) {
+                            kbBox.style.display = 'none';
+                            return;
+                        }
+                        data.articles.forEach(function (article) {
+                            var a = document.createElement('a');
+                            a.className = 'list-group-item list-group-item-action py-2';
+                            a.href = article.url;
+                            a.target = '_blank';
+                            a.textContent = article.title;
+                            kbList.appendChild(a);
+                        });
+                        kbBox.style.display = 'block';
+                    })
+                    .catch(function () { kbBox.style.display = 'none'; });
+            }
+
+            function scheduleUpdate() {
+                clearTimeout(timer);
+                timer = setTimeout(updateHints, 600);
+            }
+
+            titleField.addEventListener('input', scheduleUpdate);
+            descField.addEventListener('input', scheduleUpdate);
+        })();
+    </script>
 {% endblock %}

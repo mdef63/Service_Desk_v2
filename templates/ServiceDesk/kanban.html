@@ -1,0 +1,56 @@
+{% extends 'ServiceDesk/base_template.html' %}
+{% load humanize %}
+
+{% block title %}
+    Канбан-доска
+{% endblock %}
+
+{% block content %}
+    <h1 class="h3 mb-3">{{ page_title }}</h1>
+    {% if is_support %}
+        <p class="text-muted">Перетаскивайте карточки между колонками, чтобы сменить статус.</p>
+    {% else %}
+        <p class="text-muted">Карточки можно перемещать только сотрудникам поддержки.</p>
+    {% endif %}
+
+    <div class="row g-3">
+        {% for status, column in columns.items %}
+            <div class="col-md-4">
+                <div class="card kanban-column h-100" data-status="{{ status }}">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <span class="fw-semibold">{{ column.label }}</span>
+                        <span class="badge bg-secondary">{{ column.count }}</span>
+                    </div>
+                    <div class="card-body">
+                        {% for ticket in column.tickets %}
+                            <div class="card mb-2 kanban-card" data-ticket-slug="{{ ticket.slug }}"
+                                 {% if is_support %}draggable="true"{% endif %}>
+                                <div class="card-body py-2 px-3">
+                                    <div class="d-flex justify-content-between">
+                                        <a href="{{ ticket.get_absolute_url }}" class="fw-semibold text-decoration-none">
+                                            #{{ ticket.id }} {{ ticket.title|truncatewords:6 }}
+                                        </a>
+                                        {% if ticket.priority <= 2 %}
+                                            <span class="badge bg-danger">P{{ ticket.priority }}</span>
+                                        {% elif ticket.priority == 3 %}
+                                            <span class="badge bg-success">P{{ ticket.priority }}</span>
+                                        {% else %}
+                                            <span class="badge bg-secondary">P{{ ticket.priority }}</span>
+                                        {% endif %}
+                                    </div>
+                                    <div class="small text-muted">
+                                        {{ ticket.created|naturaltime }}
+                                        {% if ticket.assigned_to %} · {{ ticket.assigned_to.username }}{% endif %}
+                                        {% if ticket.is_overdue %} · <span class="text-danger">просрочен</span>{% endif %}
+                                    </div>
+                                </div>
+                            </div>
+                        {% empty %}
+                            <p class="text-muted small mb-0">Пусто</p>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+{% endblock %}

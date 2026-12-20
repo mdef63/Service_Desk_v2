@@ -1,0 +1,14 @@
+{% extends 'ServiceDesk/base_template.html' %}
+
+{% block title %}
+    Мои тикеты
+{% endblock %}
+
+{% block content %}
+    <h1 class="h3 mb-3">{{ page_title }}</h1>
+    <p class="text-muted">Тикеты, где вы автор или исполнитель.</p>
+
+    {% include 'ServiceDesk/include/filters.html' %}
+    {% include 'ServiceDesk/include/ticket_table.html' with show_created=True %}
+    {% include 'ServiceDesk/include/paginator.html' %}
+{% endblock %}

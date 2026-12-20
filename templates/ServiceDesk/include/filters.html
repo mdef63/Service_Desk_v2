@@ -1,0 +1,48 @@
+{# Панель фильтров и сортировки списка тикетов. #}
+{# Ожидает контекст: search, priority, category, assignee, sort, sort_choices, categories, support_users #}
+<form method="get" class="row g-2 align-items-end mb-3">
+    <div class="col-md-3">
+        <label class="form-label mb-0 small text-muted">Поиск</label>
+        <input type="search" class="form-control form-control-sm" name="search"
+               value="{{ search }}" placeholder="Заголовок или описание...">
+    </div>
+    <div class="col-md-2">
+        <label class="form-label mb-0 small text-muted">Приоритет</label>
+        <select class="form-select form-select-sm" name="priority">
+            <option value="">Любой</option>
+            {% for value, label in ticket_priorities %}
+                <option value="{{ value }}" {% if priority == value|stringformat:'s' %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-md-2">
+        <label class="form-label mb-0 small text-muted">Категория</label>
+        <select class="form-select form-select-sm" name="category">
+            <option value="">Любая</option>
+            {% for cat in categories %}
+                <option value="{{ cat.id }}" {% if category == cat.id|stringformat:'s' %}selected{% endif %}>{{ cat.name }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-md-2">
+        <label class="form-label mb-0 small text-muted">Исполнитель</label>
+        <select class="form-select form-select-sm" name="assignee">
+            <option value="">Любой</option>
+            <option value="none" {% if assignee == 'none' %}selected{% endif %}>Не назначен</option>
+            {% for u in support_users %}
+                <option value="{{ u.username }}" {% if assignee == u.username %}selected{% endif %}>{{ u.username }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-md-2">
+        <label class="form-label mb-0 small text-muted">Сортировка</label>
+        <select class="form-select form-select-sm" name="sort">
+            {% for value, label in sort_choices.items %}
+                <option value="{{ value }}" {% if sort == value %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+    </div>
+    <div class="col-md-1">
+        <button type="submit" class="btn btn-primary btn-sm w-100">Применить</button>
+    </div>
+</form>

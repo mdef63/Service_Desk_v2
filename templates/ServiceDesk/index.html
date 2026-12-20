@@ -1,19 +1,13 @@
 {% extends 'ServiceDesk/base_template.html' %}
 
-
-
-
 {% block title %}
-    Tickets_list
+    Открытые тикеты
 {% endblock %}
 
 {% block content %}
+    <h1 class="h3 mb-3">{{ page_title }}</h1>
 
-        {% include 'ServiceDesk/include/ticket_card.html' %}
-
-        {% include 'ServiceDesk/include/paginator.html' %}
-
-
-
+    {% include 'ServiceDesk/include/filters.html' %}
+    {% include 'ServiceDesk/include/ticket_table.html' with show_created=True %}
+    {% include 'ServiceDesk/include/paginator.html' %}
 {% endblock %}
-

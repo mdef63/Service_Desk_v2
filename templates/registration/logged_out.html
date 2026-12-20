@@ -1,0 +1,16 @@
+{% extends 'ServiceDesk/base_template.html' %}
+
+{% block title %}
+    Вы вышли
+{% endblock %}
+
+{% block content %}
+    <div class="row">
+        <div class="col-lg-5">
+            <div class="alert alert-info">
+                Вы успешно вышли из системы. Спасибо визит!
+            </div>
+            <a href="{% url 'login' %}" class="btn btn-primary">Войти снова</a>
+        </div>
+    </div>
+{% endblock %}

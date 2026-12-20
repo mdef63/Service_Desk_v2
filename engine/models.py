@@ -1,8 +1,14 @@
+import datetime
+
 from autoslug import AutoSlugField
+from django.conf import settings
+from django.contrib.auth.models import User
 from django.db import models
 from django.shortcuts import reverse
+from django.utils import timezone
 from django.utils.text import slugify as django_slugify
 from django.utils.translation import gettext_lazy as _
+from simple_history.models import HistoricalRecords
 
 
 def slugify(value):
@@ -27,6 +33,21 @@ STATUS_CHOICES = (
     ('Resolved', _('На рассмотрении')),
     ('Closed', _('Закрытый')),
 )
+
+
+class Category(models.Model):
+    """Категория тикета: «Оборудование», «Софт», «Сеть» и т.п."""
+
+    name = models.CharField(max_length=100, unique=True, verbose_name=_('Название'))
+    description = models.TextField(blank=True, verbose_name=_('Описание'))
+
+    class Meta:
+        verbose_name = _('Категория')
+        verbose_name_plural = _('Категории')
+        ordering = ['name']
+
+    def __str__(self):
+        return self.name
 
 
 class Ticket(models.Model):
@@ -60,6 +81,7 @@ class Ticket(models.Model):
 
     resolution = models.CharField(
         max_length=15000,
+        blank=True,
         help_text='Решение проблемы'
     )
 
@@ -82,6 +104,37 @@ class Ticket(models.Model):
                               help_text='Статус'
                               )
 
+    created_by = models.ForeignKey(
+        User,
+        verbose_name=_('Автор'),
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='created_tickets',
+    )
+
+    assigned_to = models.ForeignKey(
+        User,
+        verbose_name=_('Исполнитель'),
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='assigned_tickets',
+        help_text='Сотрудник поддержки, отвечающий за тикет',
+    )
+
+    category = models.ForeignKey(
+        Category,
+        verbose_name=_('Категория'),
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='tickets',
+    )
+
+    # Аудит всех изменений полей тикета (django-simple-history).
+    history = HistoricalRecords()
+
     def get_absolute_url(self):
         return reverse('ticket_detail_url', kwargs={'slug': self.slug})
 
@@ -94,19 +147,44 @@ class Ticket(models.Model):
     def get_delete_url(self):
         return reverse('ticket_delete_url', kwargs={'slug': self.slug})
 
+    @property
+    def sla_hours(self):
+        """Норматив времени на решение по приоритету (из settings)."""
+        return settings.SLA_HOURS_BY_PRIORITY.get(self.priority)
+
+    @property
+    def deadline(self):
+        """Дедлайн решения: создание + SLA-норматив."""
+        if self.sla_hours is None:
+            return None
+        return self.created + datetime.timedelta(hours=self.sla_hours)
+
+    @property
+    def is_overdue(self):
+        """Просрочен ли SLA (для нерешённых тикетов)."""
+        if self.status == 'Closed' or self.deadline is None:
+            return False
+        return timezone.now() > self.deadline
+
     def __str__(self):
-        return '{}'.format(self.title)
+        return f'{self.title}'
 
     class Meta:
         ordering = ['-created']
+        indexes = [
+            models.Index(fields=['status', '-created']),
+            models.Index(fields=['priority']),
+        ]
 
 
 class UpdatedTicket(models.Model):
+    """Комментарий/промежуточный ответ по тикету."""
 
     ticket = models.ForeignKey(
         Ticket,
         on_delete=models.CASCADE,
-        verbose_name=_('UpdatedTicket')
+        verbose_name=_('UpdatedTicket'),
+        related_name='comments',
     )
 
     date = models.DateTimeField(
@@ -115,8 +193,68 @@ class UpdatedTicket(models.Model):
     )
 
     Resolve = models.CharField(
-        max_length=1500
+        max_length=1500,
+        verbose_name=_('Текст комментария'),
+    )
+
+    author = models.ForeignKey(
+        User,
+        verbose_name=_('Автор'),
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='comments',
     )
 
     class Meta:
         ordering = ['date']
+        verbose_name = _('Комментарий')
+        verbose_name_plural = _('Комментарии')
+
+
+class Attachment(models.Model):
+    """Файл, прикреплённый к тикету (скриншот и т.п.)."""
+
+    ticket = models.ForeignKey(
+        Ticket,
+        on_delete=models.CASCADE,
+        related_name='attachments',
+        verbose_name=_('Тикет'),
+    )
+
+    file = models.FileField(upload_to='attachments/%Y/%m', verbose_name=_('Файл'))
+
+    uploaded_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='uploaded_attachments',
+    )
+
+    uploaded = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-uploaded']
+        verbose_name = _('Вложение')
+        verbose_name_plural = _('Вложения')
+
+    def __str__(self):
+        return self.file.name
+
+
+class TotpCredential(models.Model):
+    """Секрет TOTP для двухфакторной аутентификации (2FA)."""
+
+    user = models.OneToOneField(
+        User,
+        on_delete=models.CASCADE,
+        related_name='totp_credential',
+    )
+
+    secret = models.CharField(max_length=32)
+
+    created = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f'2FA для {self.user.username}'

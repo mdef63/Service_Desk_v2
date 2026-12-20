@@ -2,33 +2,37 @@
 {% load humanize %}
 
 {% block title %}
-    Resolute ticket - {{ block.super }}
+    Решение тикета #{{ ticket.id }}
 {% endblock %}
 
 {% block content %}
-                <form class="" action="{{ ticket.get_resolute_url }}" method="post" enctype="multipart/form-data">
-                    {% csrf_token %}
-                       {% include 'ServiceDesk/include/ticket.html' %}
-                            <div class="container mt-5">
-                                <div class="row">
-                                     <div class="col-12 offset ">
-                    {% for field in form2 %}
-                        <div class="form-group">
-                            {% if field.errors %}
-                                <div class="allert allert-danger">
-                                    {{ field.errors }}
-                                </div>
-                            {% endif %}
-                                        {{ field.help_text }}
-                                        {{ field }}
-                                     </div>
-                    {% endfor %}
-                                <button class="btn btn-outline-success my-2 my-sm-0" type="submit" name="button" >
-                                    Resolute Ticket
-                                </button>
-                                </div>
-                            </div>
-                        </div>
+    <div class="row">
+        <div class="col-lg-7">
+            <h1 class="h3 mb-3">Решение тикета #{{ ticket.id }} «{{ ticket.title }}»</h1>
 
-                </form>
+            <div class="card mb-3">
+                <div class="card-body">
+                    <p class="mb-1 text-muted">Описание проблемы:</p>
+                    <p>{{ ticket.description|truncatewords:60|linebreaksbr }}</p>
+                </div>
+            </div>
+
+            <form action="{{ ticket.get_resolute_url }}" method="post">
+                {% csrf_token %}
+
+                {% for field in form2 %}
+                    <div class="mb-3">
+                        <label class="form-label" for="{{ field.id_for_label }}">{{ field.label|default:'Решение' }}</label>
+                        {% if field.errors %}
+                            <div class="text-danger small mb-1">{{ field.errors }}</div>
+                        {% endif %}
+                        {{ field }}
+                    </div>
+                {% endfor %}
+
+                <button class="btn btn-success" type="submit">Закрыть тикет</button>
+                <a href="{{ ticket.get_absolute_url }}" class="btn btn-outline-secondary">Отмена</a>
+            </form>
+        </div>
+    </div>
 {% endblock %}

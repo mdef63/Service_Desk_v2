@@ -1,20 +1,27 @@
 {% extends 'ServiceDesk/base_template.html' %}
 
-
 {% block title %}
-    Delete Ticket "{{ ticket.title }} - {{ block.super }}
+    Удаление тикета #{{ ticket.id }}
 {% endblock %}
 
 {% block content %}
-    <form action="{{ ticket.get_delete_url }}" method="post">
-        {% csrf_token %}
-
-        {% include 'ServiceDesk/include/ticket.html' %}
-        <div class="delete-form">
-            <h4>Вы действительно хотите удалить?</h4>
-                <a href="{{ ticket.get_absolute_url }}">Отмена</a>
-            <button type="submit" class="btn btn-danger" style="border-radius: 7px; margin-left: 10px;">Удалить</button>
+    <div class="row">
+        <div class="col-lg-6">
+            <h1 class="h3 mb-3 text-danger">Удаление тикета</h1>
+            <div class="card border-danger">
+                <div class="card-body">
+                    <p class="card-text">
+                        Вы действительно хотите удалить тикет
+                        <strong>#{{ ticket.id }} «{{ ticket.title }}»</strong>?
+                        Это действие нельзя отменить.
+                    </p>
+                    <form action="{{ ticket.get_delete_url }}" method="post" class="d-inline">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-danger">Удалить</button>
+                    </form>
+                    <a href="{{ ticket.get_absolute_url }}" class="btn btn-outline-secondary">Отмена</a>
+                </div>
+            </div>
         </div>
-    </form>
-
+    </div>
 {% endblock %}

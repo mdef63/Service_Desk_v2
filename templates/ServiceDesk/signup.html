@@ -1,23 +1,29 @@
 {% extends 'ServiceDesk/base_template.html' %}
 
-
-
 {% block content %}
-  <h2>Регистрация</h2>
-  <form method="post">
-    {% csrf_token %}
-    {% for field in form %}
-      <p>
-        {{ field.label_tag }}<br>
-        {{ field }}
-        {% if field.help_text %}
-          <span>{{ field.help_text }}</span>
-        {% endif %}
-        {% for error in field.errors %}
-          <p>{{ error }}</p>
-        {% endfor %}
-      </p>
-    {% endfor %}
-    <button type="submit">Отправить</button>
-  </form>
+    <div class="row">
+        <div class="col-lg-5">
+            <h2 class="h3 mb-3">Регистрация</h2>
+            <form method="post">
+                {% csrf_token %}
+                {% if form.non_field_errors %}
+                    <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+                {% endif %}
+                {% for field in form %}
+                    <div class="mb-3">
+                        <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                        {% if field.errors %}
+                            <div class="text-danger small mb-1">{{ field.errors }}</div>
+                        {% endif %}
+                        {{ field }}
+                        {% if field.help_text %}
+                            <div class="form-text">{{ field.help_text|safe }}</div>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+                <button type="submit" class="btn btn-primary">Зарегистрироваться</button>
+                <a href="{% url 'login' %}" class="btn btn-outline-secondary">Уже есть аккаунт?</a>
+            </form>
+        </div>
+    </div>
 {% endblock %}

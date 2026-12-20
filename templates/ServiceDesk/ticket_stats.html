@@ -1,56 +1,90 @@
 {% extends 'ServiceDesk/base_template.html' %}
 
-
-
-
 {% block title %}
-    Ticket_Stats
+    Статистика
 {% endblock %}
 
 {% block content %}
-    <div class="container mt-5">
-        <div class="row">
-            <div class="col-12 offset md-2">
-                {% load humanize %}
-            <table class="table table-bordered">
-              <thead>
-                <tr>
-                    <th scope="col-2">Все тикеты</th>
-                    <th scope="col-2">Открытые тикеты</th>
-                    <th scope="col-2">Взятые тикеты</th>
-                    <th scope="col-2">Закрытые тикеты</th>
+    <h1 class="h3 mb-3">Статистика и база знаний</h1>
 
-                </tr>
-              </thead>
-              <tbody>
-                        <tr>
-                            <td scope="col-2">{{ tickets }}</td>
-                            <td scope="col-2">{{ tickets_open}}</td>
-                            <td scope="col-2">{{ tickets_resolved }}</td>
-                            <td scope="col-2">{{ tickets_closed }}</td>
-
-                        </tr>
-              </tbody>
-            </table>
-                <div class="container-fluid mt-3">
-                    <div class="row">
-                        <div class="col-sm-1"></div>
-                        <div class="col-sm-10" >
-                            <table class="table table-bordered">
-                            <tr>
-                                <th scope="col-2">Среднее время решения в часах</th>
-                                <th scope="col-2">Среднее время решения в минутах</th>
-                            </tr>
-                            <tr>
-                                <td scope="col-2">{{ metric_hours|floatformat }}</td>
-                                <td scope="col-2">{{ metric_minutes|floatformat }}</td>
-                            </tr>
-                            </table>
-                        </div>
-                    </div>
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3">
+            <div class="card text-center">
+                <div class="card-body">
+                    <div class="display-6">{{ tickets }}</div>
+                    <div class="text-muted">Всего тикетов</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card text-center border-primary">
+                <div class="card-body">
+                    <div class="display-6 text-primary">{{ tickets_open }}</div>
+                    <div class="text-muted">Открытых</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card text-center border-warning">
+                <div class="card-body">
+                    <div class="display-6 text-warning">{{ tickets_resolved }}</div>
+                    <div class="text-muted">На рассмотрении</div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="card text-center border-success">
+                <div class="card-body">
+                    <div class="display-6 text-success">{{ tickets_closed }}</div>
+                    <div class="text-muted">Закрытых</div>
                 </div>
             </div>
         </div>
     </div>
-{% endblock %}
 
+    <div class="row g-3 mb-4">
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">Среднее время решения</div>
+                <div class="card-body">
+                    <p class="card-text fs-4 mb-0">
+                        {{ metric_hours|floatformat:1 }} ч. ({{ metric_minutes|floatformat:0 }} мин.)
+                    </p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card {% if tickets_overdue %}border-danger{% endif %}">
+                <div class="card-header">Просрочен SLA</div>
+                <div class="card-body">
+                    <p class="card-text fs-4 mb-0 {% if tickets_overdue %}text-danger{% endif %}">
+                        {{ tickets_overdue }}
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if by_category %}
+        <div class="card">
+            <div class="card-header">Тикеты по категориям</div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-sm table-striped mb-0">
+                        <thead>
+                        <tr><th>Категория</th><th>Количество</th></tr>
+                        </thead>
+                        <tbody>
+                        {% for row in by_category %}
+                            <tr>
+                                <td>{{ row.category__name }}</td>
+                                <td>{{ row.count }}</td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    {% endif %}
+{% endblock %}

@@ -1,34 +1,43 @@
 {% extends 'ServiceDesk/base_template.html' %}
 
 {% block title %}
-    Create ticket
+    Новый тикет
 {% endblock %}
 
 {% block content %}
-    <div class="container mt-5">
-        <div class="row">
-            <div class="col-6 offset md-2">
-                <form class="" action="{% url 'ticket_create_url' %}" method="post" enctype="multipart/form-data">
+    <div class="row">
+        <div class="col-lg-7">
+            <h1 class="h3 mb-3">Создать тикет</h1>
+            <form action="{% url 'ticket_create_url' %}" method="post" enctype="multipart/form-data">
+                {% csrf_token %}
 
-                    {% csrf_token %}
+                {% if form.non_field_errors %}
+                    <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+                {% endif %}
 
-                    {% for field in form %}
-                        <div class="form-group">
-                            {% if field.errors %}
-                                <div class="allert allert-danger">
-                                    {{ field.errors }}
-                                </div>
-                            {% endif %}
-                        {{ field.help_text }}
+                {% for field in form %}
+                    <div class="mb-3">
+                        <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                        {% if field.errors %}
+                            <div class="text-danger small mb-1">{{ field.errors }}</div>
+                        {% endif %}
                         {{ field }}
-                        </div>
-                    {% endfor %}
+                        {% if field.help_text %}
+                            <div class="form-text">{{ field.help_text }}</div>
+                        {% endif %}
+                    </div>
+                {% endfor %}
 
-                    <button class="btn btn-outline-success my-2 my-sm-0" type="submit" name="button" >
-                        Create Ticket
-                    </button>
-                </form>
-            </div>
+                <div class="mb-3">
+                    <label class="form-label" for="id_attachments">Вложения (скриншоты и т.п.)</label>
+                    <input type="file" class="form-control" id="id_attachments"
+                           name="attachments" multiple>
+                    <div class="form-text">Можно выбрать несколько файлов.</div>
+                </div>
+
+                <button class="btn btn-success" type="submit">Создать тикет</button>
+                <a href="{% url 'ticket_list_open_url' %}" class="btn btn-outline-secondary">Отмена</a>
+            </form>
         </div>
     </div>
 {% endblock %}

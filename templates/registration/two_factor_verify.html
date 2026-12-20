@@ -1,0 +1,26 @@
+{% extends 'ServiceDesk/base_template.html' %}
+
+{% block title %}
+    Двухфакторная аутентификация
+{% endblock %}
+
+{% block content %}
+    <div class="row">
+        <div class="col-lg-4">
+            <h2 class="h3 mb-3">Введите код</h2>
+            <p class="text-muted">
+                Откройте приложение-аутентификатор и введите шестизначный код
+                для <strong>{{ username }}</strong>.
+            </p>
+            <form method="post">
+                {% csrf_token %}
+                <div class="mb-3">
+                    <label class="form-label" for="id_code">Код</label>
+                    <input type="text" name="code" id="id_code" class="form-control form-control-lg text-center"
+                           inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>
+                </div>
+                <button type="submit" class="btn btn-primary">Подтвердить</button>
+            </form>
+        </div>
+    </div>
+{% endblock %}

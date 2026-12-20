@@ -1,0 +1,45 @@
+{% extends 'ServiceDesk/base_template.html' %}
+
+{% block title %}
+    Настройка 2FA
+{% endblock %}
+
+{% block content %}
+    <div class="row">
+        <div class="col-lg-6">
+            <h2 class="h3 mb-3">Двухфакторная аутентификация</h2>
+
+            {% if credential %}
+                <div class="alert alert-success">
+                    2FA уже включена для вашего аккаунта.
+                </div>
+                <form method="post" action="{% url 'two_factor_disable' %}"
+                      onsubmit="return confirm('Отключить 2FA?');">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-outline-danger">Отключить 2FA</button>
+                </form>
+                <a href="{% url 'ticket_list_open_url' %}" class="btn btn-outline-secondary">Назад</a>
+            {% else %}
+                <p>Отсканируйте QR-код приложением-аутентификатором
+                   (Google Authenticator, Authy, FreeOTP и т.п.):</p>
+                <div class="mb-3">
+                    <img src="data:image/png;base64,{{ qr_base64 }}" alt="QR-код для 2FA"
+                         class="border rounded p-2 bg-white" width="220" height="220">
+                </div>
+                <p class="small text-muted">
+                    Или введите секрет вручную: <code>{{ secret }}</code>
+                </p>
+                <form method="post">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label class="form-label" for="id_code">Код из приложения</label>
+                        <input type="text" name="code" id="id_code" class="form-control"
+                               inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Включить 2FA</button>
+                    <a href="{% url 'ticket_list_open_url' %}" class="btn btn-outline-secondary">Отмена</a>
+                </form>
+            {% endif %}
+        </div>
+    </div>
+{% endblock %}

@@ -1,0 +1,16 @@
+line-length = 100
+target-version = "py313"
+
+exclude = [
+    "venv",
+    ".venv",
+    "staticfiles",
+    "*/migrations/*",
+]
+
+[lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+ignore = [
+    "E501",  # длина строки контролируется форматтером
+    "B008",  # вызовы в аргументах по умолчанию (DRF/Django-стиль)
+]

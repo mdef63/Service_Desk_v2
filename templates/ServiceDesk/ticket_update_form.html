@@ -1,44 +1,36 @@
 {% extends 'ServiceDesk/base_template.html' %}
 
 {% block title %}
-    Update ticket - {{ block.super }}
+    Редактирование тикета #{{ ticket.id }}
 {% endblock %}
 
 {% block content %}
-    <div class="container mt-5">
-        <div class="row">
-            <div class="col-6 offset md-2">
-                <form class="" action="{{ ticket.get_update_url }}" method="post">
+    <div class="row">
+        <div class="col-lg-7">
+            <h1 class="h3 mb-3">Редактирование тикета #{{ ticket.id }}</h1>
+            <form action="{{ ticket.get_update_url }}" method="post">
+                {% csrf_token %}
 
-                    {% csrf_token %}
+                {% if form.non_field_errors %}
+                    <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+                {% endif %}
 
-                    {% for field in form %}
-                        <div class="form-group">
-                            {% if field.errors %}
-                                <div class="allert allert-danger">
-                                    {{ field.errors }}
-                                </div>
-                            {% endif %}
-                        {{ field.help_text }}
+                {% for field in form %}
+                    <div class="mb-3">
+                        <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                        {% if field.errors %}
+                            <div class="text-danger small mb-1">{{ field.errors }}</div>
+                        {% endif %}
                         {{ field }}
-                        </div>
-                    {% endfor %}
-{% comment %}                            {% for field in form2 %}
-                                <div class="form-group">
-                                    {% if field.errors %}
-                                        <div class="allert allert-danger">
-                                            {{ field.errors }}
-                                        </div>
-                                    {% endif %}
-                                {{ field.label }}
-                                {{ field }}
-                                </div>
-                            {% endfor %}{% endcomment %}
-                    <button class="btn btn-outline-success my-2 my-sm-0" type="submit" name="button" >
-                        Update Ticket
-                    </button>
-                </form>
-            </div>
+                        {% if field.help_text %}
+                            <div class="form-text">{{ field.help_text }}</div>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+
+                <button class="btn btn-primary" type="submit">Сохранить</button>
+                <a href="{{ ticket.get_absolute_url }}" class="btn btn-outline-secondary">Отмена</a>
+            </form>
         </div>
     </div>
 {% endblock %}

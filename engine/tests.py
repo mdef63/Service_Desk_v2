@@ -2,11 +2,13 @@ import datetime
 
 from django.contrib.auth.models import User
 from django.core import mail
-from django.test import TestCase
+from django.core.cache import cache
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import Ticket
+from .models import Category, Ticket, TotpCredential, UpdatedTicket
 
 
 class TicketModelTest(TestCase):
@@ -172,3 +174,339 @@ class AuthPagesTest(TestCase):
     def test_signup_page_renders(self):
         response = self.client.get(reverse('signup_url'))
         self.assertEqual(response.status_code, 200)
+
+
+# ---------------------------------------------------------------------------
+# Новые фичи
+# ---------------------------------------------------------------------------
+
+
+class SLATest(TestCase):
+
+    def test_deadline_depends_on_priority(self):
+        ticket = Ticket.objects.create(title='Срочно', description='Пожар',
+                                       priority=1)
+        self.assertEqual(ticket.sla_hours, 4)
+        self.assertEqual(ticket.deadline,
+                         ticket.created + datetime.timedelta(hours=4))
+
+    def test_overdue_flag(self):
+        ticket = Ticket.objects.create(title='Старая', description='Описание',
+                                       priority=1)
+        Ticket.objects.filter(pk=ticket.pk).update(
+            created=timezone.now() - datetime.timedelta(hours=10))
+        ticket.refresh_from_db()
+        self.assertTrue(ticket.is_overdue)
+
+        ticket.status = 'Closed'
+        ticket.save()
+        ticket.refresh_from_db()
+        self.assertFalse(ticket.is_overdue)
+
+
+class FiltersAndSortingTest(TestCase):
+
+    def setUp(self):
+        self.hardware = Category.objects.create(name='Оборудование')
+        self.software = Category.objects.create(name='Софт')
+        Ticket.objects.create(title='Принтер', description='не печатает',
+                              priority=3, category=self.hardware)
+        Ticket.objects.create(title='Excel падает', description='при сохранении',
+                              priority=1, category=self.software)
+
+    def test_filter_by_category(self):
+        response = self.client.get(reverse('ticket_list_open_url'),
+                                   {'category': self.hardware.id})
+        tickets = response.context['tickets'].object_list
+        self.assertEqual(len(tickets), 1)
+        self.assertEqual(tickets[0].title, 'Принтер')
+
+    def test_filter_by_priority(self):
+        response = self.client.get(reverse('ticket_list_open_url'),
+                                   {'priority': '1'})
+        tickets = response.context['tickets'].object_list
+        self.assertEqual(len(tickets), 1)
+        self.assertEqual(tickets[0].title, 'Excel падает')
+
+    def test_sorting_by_title(self):
+        response = self.client.get(reverse('ticket_list_open_url'),
+                                   {'sort': 'title'})
+        titles = [t.title for t in response.context['tickets'].object_list]
+        self.assertEqual(titles, sorted(titles))
+
+
+class MyTicketsTest(TestCase):
+
+    def setUp(self):
+        self.user = User.objects.create_user('client', password='testpass123')
+        self.other = User.objects.create_user('other', password='testpass123')
+        Ticket.objects.create(title='Мой тикет', description='Описание',
+                              created_by=self.user)
+        Ticket.objects.create(title='Чужой тикет', description='Описание',
+                              created_by=self.other)
+
+    def test_my_tickets_shows_only_own(self):
+        self.client.force_login(self.user)
+        response = self.client.get(reverse('my_tickets_url'))
+        tickets = response.context['tickets'].object_list
+        self.assertEqual([t.title for t in tickets], ['Мой тикет'])
+
+    def test_my_tickets_requires_login(self):
+        response = self.client.get(reverse('my_tickets_url'))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn('/accounts/login/', response['Location'])
+
+
+class KanbanTest(TestCase):
+
+    def setUp(self):
+        self.staff = User.objects.create_user('staffer', password='testpass123',
+                                              is_staff=True)
+        self.ticket = Ticket.objects.create(title='Канбан-тикет',
+                                            description='Описание')
+
+    def test_kanban_renders(self):
+        response = self.client.get(reverse('kanban_url'))
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('Open', response.context['columns'])
+
+    def test_staff_can_move_ticket(self):
+        self.client.force_login(self.staff)
+        response = self.client.post(
+            reverse('ticket_move_url', kwargs={'slug': self.ticket.slug}),
+            {'status': 'Resolved'})
+        self.assertEqual(response.status_code, 302)
+        self.ticket.refresh_from_db()
+        self.assertEqual(self.ticket.status, 'Resolved')
+
+    def test_regular_user_cannot_move(self):
+        user = User.objects.create_user('client', password='testpass123')
+        self.client.force_login(user)
+        self.client.post(
+            reverse('ticket_move_url', kwargs={'slug': self.ticket.slug}),
+            {'status': 'Closed'})
+        self.ticket.refresh_from_db()
+        self.assertEqual(self.ticket.status, 'Open')
+
+
+class CommentAndAttachmentTest(TestCase):
+
+    def setUp(self):
+        self.user = User.objects.create_user('client', password='testpass123')
+        self.staff = User.objects.create_user('staffer', password='testpass123',
+                                              is_staff=True)
+        self.ticket = Ticket.objects.create(title='Тикет', description='Описание',
+                                            created_by=self.user)
+
+    def test_add_comment(self):
+        self.client.force_login(self.user)
+        response = self.client.post(
+            reverse('ticket_comment_url', kwargs={'slug': self.ticket.slug}),
+            {'Resolve': 'Есть новости?'})
+        self.assertEqual(response.status_code, 302)
+        comment = UpdatedTicket.objects.get()
+        self.assertEqual(comment.author, self.user)
+        self.assertEqual(comment.ticket, self.ticket)
+
+    def test_comment_requires_login(self):
+        response = self.client.post(
+            reverse('ticket_comment_url', kwargs={'slug': self.ticket.slug}),
+            {'Resolve': 'Аноним'})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(UpdatedTicket.objects.count(), 0)
+
+    def test_upload_attachment(self):
+        self.client.force_login(self.user)
+        file = SimpleUploadedFile('screen.png', b'\x89PNG fake')
+        response = self.client.post(
+            reverse('ticket_attach_url', kwargs={'slug': self.ticket.slug}),
+            {'attachments': [file, file]})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.ticket.attachments.count(), 2)
+
+    def test_uploader_can_delete_own_attachment(self):
+        self.client.force_login(self.user)
+        attachment = self.ticket.attachments.create(
+            file=SimpleUploadedFile('a.txt', b'data'),
+            uploaded_by=self.user)
+        response = self.client.post(reverse(
+            'attachment_delete_url',
+            kwargs={'slug': self.ticket.slug, 'pk': attachment.pk}))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.ticket.attachments.count(), 0)
+
+
+class AssignTest(TestCase):
+
+    def setUp(self):
+        self.staff = User.objects.create_user('support1', password='testpass123',
+                                              is_staff=True)
+        self.ticket = Ticket.objects.create(title='Тикет', description='Описание')
+
+    def test_assign_ticket(self):
+        self.client.force_login(self.staff)
+        response = self.client.post(
+            reverse('ticket_assign_url', kwargs={'slug': self.ticket.slug}),
+            {'assigned_to': 'support1'})
+        self.assertEqual(response.status_code, 302)
+        self.ticket.refresh_from_db()
+        self.assertEqual(self.ticket.assigned_to, self.staff)
+
+    def test_non_staff_cannot_assign(self):
+        user = User.objects.create_user('client', password='testpass123')
+        self.client.force_login(user)
+        self.client.post(
+            reverse('ticket_assign_url', kwargs={'slug': self.ticket.slug}),
+            {'assigned_to': 'support1'})
+        self.ticket.refresh_from_db()
+        self.assertIsNone(self.ticket.assigned_to)
+
+
+class PermissionsTest(TestCase):
+
+    def setUp(self):
+        self.author = User.objects.create_user('author', password='testpass123')
+        self.stranger = User.objects.create_user('stranger', password='testpass123')
+        self.ticket = Ticket.objects.create(title='Чужой', description='Описание',
+                                            created_by=self.author)
+
+    def test_author_can_update_own_ticket(self):
+        self.client.force_login(self.author)
+        response = self.client.post(
+            reverse('ticket_update_url', kwargs={'slug': self.ticket.slug}),
+            {'title': 'Чужой 2', 'description': 'Описание', 'priority': 3,
+             'status': 'Open', 'email_address': ''})
+        self.assertEqual(response.status_code, 302)
+        self.ticket.refresh_from_db()
+        self.assertEqual(self.ticket.title, 'Чужой 2')
+
+    def test_stranger_cannot_update(self):
+        self.client.force_login(self.stranger)
+        self.client.post(
+            reverse('ticket_update_url', kwargs={'slug': self.ticket.slug}),
+            {'title': 'Взлом', 'description': 'Описание', 'priority': 3,
+             'status': 'Open', 'email_address': ''})
+        self.ticket.refresh_from_db()
+        self.assertEqual(self.ticket.title, 'Чужой')
+
+    def test_non_staff_cannot_delete_or_resolve(self):
+        user = User.objects.create_user('client', password='testpass123')
+        self.client.force_login(user)
+        response = self.client.post(
+            reverse('ticket_delete_url', kwargs={'slug': self.ticket.slug}))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(Ticket.objects.count(), 1)
+
+
+class CsvExportTest(TestCase):
+
+    def setUp(self):
+        self.staff = User.objects.create_user('staffer', password='testpass123',
+                                              is_staff=True)
+        Ticket.objects.create(title='Тикет для экспорта', description='Описание')
+
+    def test_export_contains_tickets(self):
+        self.client.force_login(self.staff)
+        response = self.client.get(reverse('ticket_export_csv_url'))
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('text/csv', response['Content-Type'])
+        content = response.content.decode('utf-8-sig')
+        self.assertIn('Тикет для экспорта', content)
+
+    def test_export_requires_support(self):
+        response = self.client.get(reverse('ticket_export_csv_url'))
+        self.assertEqual(response.status_code, 302)
+
+
+class ApiTest(TestCase):
+
+    def setUp(self):
+        self.staff = User.objects.create_user('staffer', password='testpass123',
+                                              is_staff=True)
+        Ticket.objects.create(title='АПИ-тикет', description='Описание')
+
+    def test_list_public(self):
+        response = self.client.get('/api/tickets/')
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data['count'], 1)
+        self.assertEqual(data['results'][0]['title'], 'АПИ-тикет')
+        self.assertIn('deadline', data['results'][0])
+
+    def test_filter_by_status(self):
+        response = self.client.get('/api/tickets/', {'status': 'Closed'})
+        self.assertEqual(response.json()['count'], 0)
+
+    def test_create_requires_auth(self):
+        response = self.client.post('/api/tickets/', {
+            'title': 'Новый', 'description': 'Описание'})
+        self.assertIn(response.status_code, (401, 403))
+
+    def test_staff_can_create(self):
+        self.client.force_login(self.staff)
+        response = self.client.post('/api/tickets/', {
+            'title': 'Новый из АПИ', 'description': 'Описание', 'priority': 2},
+            content_type='application/json')
+        self.assertEqual(response.status_code, 201)
+        ticket = Ticket.objects.get(title='Новый из АПИ')
+        self.assertEqual(ticket.created_by, self.staff)
+
+
+class TwoFactorTest(TestCase):
+
+    def setUp(self):
+        self.user = User.objects.create_user('twofa', password='testpass123')
+        # Секрет TOTP — минимум 128 бит (32 символа base32).
+        self.secret = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP'
+        TotpCredential.objects.create(user=self.user, secret=self.secret)
+
+    def test_login_redirects_to_2fa(self):
+        import pyotp
+        response = self.client.post(reverse('login'), {
+            'username': 'twofa', 'password': 'testpass123'})
+        self.assertEqual(response.status_code, 302)
+        self.assertIn('/accounts/2fa/', response['Location'])
+        # Ещё не вошли:
+        self.assertFalse(response.wsgi_request.user.is_authenticated)
+
+        code = pyotp.TOTP(self.secret).now()
+        response = self.client.post(reverse('two_factor_verify'), {'code': code})
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response.wsgi_request.user.is_authenticated)
+
+    def test_wrong_code_rejected(self):
+        self.client.post(reverse('login'), {
+            'username': 'twofa', 'password': 'testpass123'})
+        response = self.client.post(reverse('two_factor_verify'),
+                                    {'code': '000000'}, follow=True)
+        self.assertFalse(response.wsgi_request.user.is_authenticated)
+
+
+@override_settings(LOGIN_RATELIMIT_COUNT=3)
+class LoginRateLimitTest(TestCase):
+
+    def setUp(self):
+        cache.clear()
+        User.objects.create_user('victim', password='testpass123')
+
+    def tearDown(self):
+        cache.clear()
+
+    def test_too_many_attempts_blocked(self):
+        url = reverse('login')
+        for _ in range(3):
+            self.client.post(url, {'username': 'victim',
+                                   'password': 'неверный'})
+        response = self.client.post(url, {'username': 'victim',
+                                          'password': 'неверный'})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Слишком много попыток входа')
+
+    def test_successful_login_resets_counter(self):
+        url = reverse('login')
+        for _ in range(2):
+            self.client.post(url, {'username': 'victim',
+                                   'password': 'неверный'})
+        response = self.client.post(url, {'username': 'victim',
+                                          'password': 'testpass123'})
+        self.assertEqual(response.status_code, 302)

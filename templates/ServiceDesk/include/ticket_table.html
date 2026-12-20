@@ -1,0 +1,87 @@
+{# Таблица тикетов. Ожидает: tickets (страница), sort, base_query, #}
+{# show_resolution, show_created — флаги колонкк #}
+{% load humanize %}
+<div class="table-responsive">
+    <table class="table table-hover align-middle">
+        <thead>
+        <tr>
+            <th style="width: 60px;">ID</th>
+            <th>
+                <a class="text-decoration-none" href="?{% if base_query %}{{ base_query }}&amp;{% endif %}sort={% if sort == 'title' %}-title{% else %}title{% endif %}">Заголовок{% if sort == 'title' %} ▲{% elif sort == '-title' %} ▼{% endif %}</a>
+            </th>
+            <th style="width: 130px;">Приоритет</th>
+            <th style="width: 140px;">Категория</th>
+            <th style="width: 130px;">Исполнитель</th>
+            {% if show_created %}
+                <th style="width: 160px;">
+                    <a class="text-decoration-none" href="?{% if base_query %}{{ base_query }}&amp;{% endif %}sort={% if sort == 'created' %}-created{% else %}created{% endif %}">Создан{% if sort == 'created' %} ▲{% elif sort == '-created' %} ▼{% endif %}</a>
+                </th>
+            {% endif %}
+            {% if show_modified %}
+                <th style="width: 160px;">Изменён</th>
+            {% endif %}
+            {% if show_resolution %}
+                <th>Решение</th>
+            {% endif %}
+            <th style="width: 170px;">SLA</th>
+            <th style="width: 150px;">Статус</th>
+        </tr>
+        </thead>
+        <tbody>
+        {% for ticket in tickets.object_list %}
+            <tr>
+                <td><a href="{{ ticket.get_absolute_url }}">{{ ticket.id }}</a></td>
+                <td>
+                    <a href="{{ ticket.get_absolute_url }}" class="fw-semibold text-decoration-none">{{ ticket.title }}</a>
+                    <div class="small text-muted text-truncate" style="max-width: 320px;">{{ ticket.description|truncatewords:12 }}</div>
+                </td>
+                <td>
+                    {% if ticket.priority <= 2 %}
+                        <span class="badge bg-danger">{{ ticket.get_priority_display }}</span>
+                    {% elif ticket.priority == 3 %}
+                        <span class="badge bg-success">{{ ticket.get_priority_display }}</span>
+                    {% else %}
+                        <span class="badge bg-secondary">{{ ticket.get_priority_display }}</span>
+                    {% endif %}
+                </td>
+                <td>{{ ticket.category|default:'—' }}</td>
+                <td>{{ ticket.assigned_to.username|default:'—' }}</td>
+                {% if show_created %}
+                    <td class="small">{{ ticket.created|date:'d.m.Y H:i' }}<br>
+                        <span class="text-muted">{{ ticket.created|naturaltime }}</span></td>
+                {% endif %}
+                {% if show_modified %}
+                    <td class="small">{{ ticket.modified|default:ticket.created|naturaltime }}</td>
+                {% endif %}
+                {% if show_resolution %}
+                    <td class="small">{{ ticket.resolution|truncatewords:10|default:'Нет решения' }}</td>
+                {% endif %}
+                <td class="small">
+                    {% if ticket.status == 'Closed' %}
+                        <span class="text-muted">закрыт</span>
+                    {% elif ticket.is_overdue %}
+                        <span class="badge bg-danger" title="Дедлайн: {{ ticket.deadline|date:'d.m.Y H:i' }}">Просрочен</span>
+                    {% elif ticket.deadline %}
+                        <span title="Дедлайн: {{ ticket.deadline|date:'d.m.Y H:i' }}">до {{ ticket.deadline|date:'d.m H:i' }}</span>
+                    {% else %}
+                        —
+                    {% endif %}
+                </td>
+                <td>
+                    {% if ticket.status == 'Open' %}
+                        <span class="badge bg-primary">Открыт</span>
+                    {% elif ticket.status == 'Resolved' %}
+                        <span class="badge bg-warning text-dark">На рассмотрении</span>
+                    {% else %}
+                        <span class="badge bg-secondary">Закрыт</span>
+                    {% endif %}
+                </td>
+            </tr>
+        {% empty %}
+            <tr>
+                <td colspan="10" class="text-center text-muted py-4">Тикетов не найдено</td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table>
+</div>

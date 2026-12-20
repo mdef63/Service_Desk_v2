@@ -1,75 +1,110 @@
 {% load static %}
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ru" data-bs-theme="light">
 <head>
     <meta charset="UTF-8">
-    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.3.1/css/bootstrap.min.css" integrity="sha384-ggOyR0iXCbMQv3Xipma34MD+dH/1fQ784/j6cY/iJTQUOhcWr7x9JvoRxT2MZw1T" crossorigin="anonymous">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="{% static 'vendor/bootstrap/bootstrap.min.css' %}">
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
-    <link href="https://fonts.googleapis.com/css?family=Merriweather:300i" rel="stylesheet">
-    <link href="https://fonts.googleapis.com/css?family=Roboto:300" rel="stylesheet">
-    <link rel="shortcut icon" type="image/png" href="{% static "favicon.ico" %}">
-    <script src="https://code.jquery.com/jquery-3.3.1.slim.min.js" integrity="sha384-q8i/X+965DzO0rT7abK41JStQIAqVgRVzpbzo5smXKp4YfRvH+8abtTE1Pi6jizo" crossorigin="anonymous"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/popper.js/1.14.7/umd/popper.min.js" integrity="sha384-UO2eT0CpHqdSJQ6hJty5KVphtPhzWj9WO1clHTMGa3JDZwrnQq4sF86dIHNDz0W1" crossorigin="anonymous"></script>
-    <script src="https://stackpath.bootstrapcdn.com/bootstrap/4.3.1/js/bootstrap.min.js" integrity="sha384-JjSmVgyd0p3pXB1rRibZUAYoIIy6OrQ6VrjIEaFf/nJGzIxFDsf4x0xIM+B07jRM" crossorigin="anonymous"></script>
+    <link rel="shortcut icon" type="image/png" href="{% static 'favicon.ico' %}">
     <title>
         {% block title %}
-            Blog Engine
+            Service Desk
         {% endblock %}
     </title>
 </head>
 <body>
-        <nav class="navbar navbar-expand-lg navbar-light " style="background-color: #e3f2fd;">
-          <a class="navbar-brand" href={% url 'ticket_create_url' %}>Создать Тикет</a>
-          <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navbarSupportedContent" aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="Toggle navigation">
-            <span class="navbar-toggler-icon"></span>
-          </button>
-          <div class="collapse navbar-collapse" id="navbarSupportedContent">
-            <ul class="navbar-nav mr-auto">
-              <li class="nav-item active">
-                <a class="nav-link" href="{% url 'ticket_list_open_url' %}">Открытые</a>
-              </li>
-              <li class="nav-item">
-                <a class="nav-link" href="{% url 'ticket_list_resolved_url' %}">На рассмотрении</a>
-              </li>
-              <li class="nav-item">
-                <a class="nav-link" href="{% url 'ticket_list_closed_url' %}">Закрытые</a>
-              </li>
-              <li class="nav-item">
-                <a class="nav-link" href="{% url 'ticket_stats_url' %}">База знаний</a>
-              </li>
-            </ul>
-            <form class="form-inline my-2 my-lg-0" action="{% url 'ticket_list_open_url' %}" style="margin-right: 40px;">
-              <input class="form-control mr-sm-2" type="search" placeholder="Поиск" aria-label="Search" name="search">
-              <button class="btn btn-outline-success my-2 my-sm-0" type="submit">Поиск</button>
-            </form>
-            <form class="form-inline my-2 my-lg-0">
-                {% if user.is_authenticated %}
-                    Привет, {{ user.username }}
-                    {# С Django 5.x выход возможен только POST-запросом #}
-                    <form method="post" action="{% url 'logout' %}" class="d-inline">
-                        {% csrf_token %}
-                        <button type="submit" class="btn btn-info">Выход</button>
-                    </form>
-                {% else %}
-                    <a class="btn btn-info" href="{% url 'login' %}">Вход</a>
-                    <a class="btn btn-info" href="{% url 'signup_url' %}">Регистрация</a>
-                {% endif %}
-            </form>
-          </div>
-        </nav>
-                    {% block content %}
-                        There is no content
-                    {% endblock %}
-    {% if request.user.is_authenticated and request.user.is_staff %}
-        <div class="admin-panel allign-items-center">
-        <a href="/admin" class="btn btn-outline-info">Admin</a>
-        {% block admin-panel %}
-            <a href="{% url 'ticket_create_url' %}" class="btn btn-outline-info" style="{% if detail %}display:block;{% endif %}">Создать</a>
-            <a href="{{ admin_object.get_update_url }}" class="btn btn-light edit" style="{% if detail %}display:block;{% endif %}">Изменить</a>
-            <a href="{{ admin_object.get_resolute_url }}" class="btn btn-light edit" style="{% if detail %}display:block;{% endif %}">Решить</a>
-            <a href="{{ admin_object.get_delete_url }}" class="btn btn-danger delete" style="{% if detail %}display:block;{% endif %}">Удалить</a>
-        {% endblock %}
+    <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
+        <div class="container-fluid">
+            <a class="navbar-brand fw-bold" href="{% url 'ticket_list_open_url' %}">Service Desk</a>
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarSupportedContent" aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="Переключить навигацию">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="collapse navbar-collapse" id="navbarSupportedContent">
+                <ul class="navbar-nav me-auto mb-2 mb-lg-0">
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'ticket_list_open_url' %}">Открытые</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'ticket_list_resolved_url' %}">На рассмотрении</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'ticket_list_closed_url' %}">Закрытые</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'kanban_url' %}">Канбан</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'ticket_stats_url' %}">Статистика</a>
+                    </li>
+                    {% if user.is_authenticated %}
+                        <li class="nav-item">
+                            <a class="nav-link" href="{% url 'my_tickets_url' %}">Мои тикеты</a>
+                        </li>
+                    {% endif %}
+                    <li class="nav-item">
+                        <a class="nav-link" href="{% url 'ticket_create_url' %}">Создать тикет</a>
+                    </li>
+                </ul>
+                <form class="d-flex me-3" role="search" action="{% url 'ticket_list_open_url' %}">
+                    <input class="form-control me-2" type="search" placeholder="Поиск" aria-label="Поиск" name="search">
+                    <button class="btn btn-outline-light" type="submit">Найти</button>
+                </form>
+                <button id="theme-toggle" class="btn btn-outline-light me-3" type="button" title="Переключить тему">
+                    Тёмная тема
+                </button>
+                <ul class="navbar-nav">
+                    {% if user.is_authenticated %}
+                        <li class="nav-item dropdown">
+                            <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                {{ user.username }}
+                            </a>
+                            <ul class="dropdown-menu dropdown-menu-end">
+                                <li><a class="dropdown-item" href="{% url 'my_tickets_url' %}">Мои тикеты</a></li>
+                                <li><a class="dropdown-item" href="{% url 'two_factor_setup' %}">Двухфакторная аутентификация</a></li>
+                                {% if user.is_staff %}
+                                    <li><a class="dropdown-item" href="/admin/">Админка</a></li>
+                                {% endif %}
+                                <li><hr class="dropdown-divider"></li>
+                                <li>
+                                    {# С Django 5.x выход возможен только POST-запросом #}
+                                    <form method="post" action="{% url 'logout' %}">
+                                        {% csrf_token %}
+                                        <button type="submit" class="dropdown-item text-danger">Выход</button>
+                                    </form>
+                                </li>
+                            </ul>
+                        </li>
+                    {% else %}
+                        <li class="nav-item">
+                            <a class="btn btn-outline-light me-2" href="{% url 'login' %}">Вход</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="btn btn-light" href="{% url 'signup_url' %}">Регистрация</a>
+                        </li>
+                    {% endif %}
+                </ul>
+            </div>
         </div>
-    {% endif %}
+    </nav>
+
+    <div class="container-fluid mt-3">
+        {% if messages %}
+            {% for message in messages %}
+                <div class="alert alert-{% if message.tags == 'error' %}danger{% elif message.tags == 'success' %}success{% elif message.tags == 'warning' %}warning{% else %}info{% endif %} alert-dismissible fade show" role="alert">
+                    {{ message }}
+                    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Закрыть"></button>
+                </div>
+            {% endfor %}
+        {% endif %}
+
+        {% block content %}
+            There is no content
+        {% endblock %}
+    </div>
+
+    <script src="{% static 'vendor/bootstrap/bootstrap.bundle.min.js' %}"></script>
+    <script src="{% static 'js/app.js' %}"></script>
+    {% block extra_js %}{% endblock %}
 </body>
 </html>

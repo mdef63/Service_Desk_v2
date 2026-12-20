@@ -9,6 +9,19 @@ venv/
 
 # Django
 db.sqlite3
+*.sqlite3
+
+# Медиа и собранный статик-файлы
+media/
+staticfiles/
+
+# Линтеры
+.ruff_cache/
+
+# Логи dev-сервера
+server.log
+server.err.log
+
 
 # IDE
 .idea/

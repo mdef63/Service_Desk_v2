@@ -1,16 +1,43 @@
 from django.urls import path
 
-from .views import *
+from .views import (
+    AttachmentDelete,
+    TicketAssign,
+    TicketAttach,
+    TicketComment,
+    TicketCreate,
+    TicketDelete,
+    TicketDetail,
+    TicketResolute,
+    TicketUpdate,
+    database,
+    kanban,
+    my_tickets,
+    ticket_export_csv,
+    ticket_list_closed,
+    ticket_list_open,
+    ticket_list_resolved,
+    ticket_move,
+    ticket_stats,
+)
 
 urlpatterns = [
     path('database/', database, name='database_url'),
     path('ticket-open/', ticket_list_open, name='ticket_list_open_url'),
     path('ticket-resolved/', ticket_list_resolved, name='ticket_list_resolved_url'),
     path('ticket-closed/', ticket_list_closed, name='ticket_list_closed_url'),
+    path('my-tickets/', my_tickets, name='my_tickets_url'),
+    path('kanban/', kanban, name='kanban_url'),
     path('ticket/create/', TicketCreate.as_view(), name='ticket_create_url'),
     path('ticket/<str:slug>/resolute/', TicketResolute.as_view(), name='ticket_resolute_url'),
     path('ticket/<str:slug>/', TicketDetail.as_view(), name='ticket_detail_url'),
     path('ticket/<str:slug>/update/', TicketUpdate.as_view(), name='ticket_update_url'),
     path('ticket/<str:slug>/delete/', TicketDelete.as_view(), name='ticket_delete_url'),
+    path('ticket/<str:slug>/move/', ticket_move, name='ticket_move_url'),
+    path('ticket/<str:slug>/comment/', TicketComment.as_view(), name='ticket_comment_url'),
+    path('ticket/<str:slug>/attach/', TicketAttach.as_view(), name='ticket_attach_url'),
+    path('ticket/<str:slug>/assign/', TicketAssign.as_view(), name='ticket_assign_url'),
+    path('ticket/<str:slug>/attachment/<int:pk>/delete/', AttachmentDelete.as_view(), name='attachment_delete_url'),
     path('ticket-stats/', ticket_stats, name='ticket_stats_url'),
+    path('export/csv/', ticket_export_csv, name='ticket_export_csv_url'),
 ]

@@ -3,11 +3,12 @@ import io
 
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.contrib.auth.models import User
 from django.core.mail import send_mail
 from django.core.paginator import Paginator
-from django.db.models import Count, Q
+from django.db.models import Avg, Count, Q
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -22,8 +23,11 @@ from .models import (
     CannedResponse,
     Category,
     KnowledgeArticle,
+    Notification,
     Ticket,
+    TicketRating,
 )
+from .notifications import notify
 from .priority import suggest_priority
 
 # ---------------------------------------------------------------------------
@@ -356,6 +360,10 @@ class TicketDetail(View):
 
     def get(self, request, slug):
         ticket = get_object_or_404(Ticket, slug__iexact=slug)
+        ratings = ticket.ratings.aggregate(avg=Avg('stars'), total=Count('id'))
+        my_rating = None
+        if request.user.is_authenticated:
+            my_rating = ticket.ratings.filter(user=request.user).first()
         return render(request, self.template, context={
             'ticket': ticket,
             'admin_object': ticket,
@@ -370,6 +378,9 @@ class TicketDetail(View):
             'canned_responses': CannedResponse.objects.all(),
             'related_articles': find_related_articles(
                 f'{ticket.title} {ticket.description}'),
+            'avg_stars': ratings['avg'],
+            'ratings_total': ratings['total'],
+            'my_rating': my_rating,
         })
 
 
@@ -438,6 +449,13 @@ class TicketResolute(SupportRequiredMixin, View):
                 ticket,
                 'Решение проблемы:',
                 ticket.resolution)
+
+            # Уведомляем автора тикета о решении.
+            if (ticket.created_by_id
+                    and ticket.created_by_id != request.user.pk):
+                notify(ticket.created_by, 'resolved', ticket,
+                       f'Ваша заявка «{ticket.title}» решена — '
+                       f'поставьте оценку работе поддержки')
 
             return redirect(ticket)
 
@@ -511,6 +529,16 @@ class TicketComment(LoginRequiredMixin, View):
             comment.save()
             ticket.modified = timezone.now()
             ticket.save(update_fields=['modified'])
+
+            # Уведомляем вторую сторону переписки.
+            if ticket.created_by_id and ticket.created_by_id != request.user.id:
+                notify(ticket.created_by, 'comment', ticket,
+                       f'Новый комментарий к заявке «{ticket.title}»')
+            elif (ticket.assigned_to_id
+                    and ticket.assigned_to_id != request.user.id):
+                notify(ticket.assigned_to, 'comment', ticket,
+                       f'Новый комментарий к заявке «{ticket.title}»')
+
             messages.success(request, 'Комментарий добавлен.')
         else:
             messages.error(request, 'Комментарий не пустой, пожалуйста.')
@@ -557,6 +585,9 @@ class TicketAssign(SupportRequiredMixin, View):
         if username:
             assignee = User.objects.filter(username=username).first()
             ticket.assigned_to = assignee
+            if assignee and assignee.pk != request.user.pk:
+                notify(assignee, 'assigned', ticket,
+                       f'Вам назначена заявка «{ticket.title}»')
         else:
             ticket.assigned_to = None
         ticket.modified = timezone.now()
@@ -665,3 +696,78 @@ def priority_suggest(request):
 def health(request):
     """Точка health-check для мониторинга."""
     return JsonResponse({'status': 'ok', 'service': 'service-desk'})
+
+
+# ---------------------------------------------------------------------------
+# Личный кабинет и уведомления
+# ---------------------------------------------------------------------------
+
+@login_required
+def profile(request):
+    """Личный кабинет: статистика пользователя и быстрые ссылки."""
+    user = request.user
+    created = Ticket.objects.filter(created_by=user).count()
+    assigned = Ticket.objects.filter(assigned_to=user).count()
+    closed_for_user = Ticket.objects.filter(
+        Q(created_by=user) | Q(assigned_to=user), status='Closed').count()
+    ratings = TicketRating.objects.filter(user=user).aggregate(
+        avg=Avg('stars'))
+    return render(request, 'ServiceDesk/profile.html', context={
+        'created_count': created,
+        'assigned_count': assigned,
+        'closed_count': closed_for_user,
+        'my_avg_stars': ratings['avg'],
+        'page_title': 'Личный кабинет',
+    })
+
+
+def notification_list(request):
+    """Список уведомлений пользователя + отметка всех как прочитанных."""
+    if request.method == 'POST':
+        Notification.objects.filter(user=request.user, is_read=False).update(
+            is_read=True)
+        messages.success(request, 'Все уведомления отмечены прочитанными.')
+        return redirect('notification_list_url')
+
+    notifications = (Notification.objects
+                     .filter(user=request.user)
+                     .select_related('ticket')[:100])
+    return render(request, 'ServiceDesk/notifications.html', context={
+        'notifications': notifications,
+        'unread': Notification.objects.filter(
+            user=request.user, is_read=False).count(),
+        'page_title': 'Уведомления',
+    })
+
+
+class TicketRate(LoginRequiredMixin, View):
+    """Оценка качества поддержки по решённому тикету."""
+
+    def post(self, request, slug):
+        ticket = get_object_or_404(Ticket, slug=slug)
+        if ticket.status != 'Closed':
+            messages.error(request,
+                           'Оценить можно только решённую (закрытую) заявку.')
+            return redirect(ticket)
+
+        try:
+            stars = int(request.POST.get('stars', 0))
+        except (TypeError, ValueError):
+            stars = 0
+        if stars not in range(1, 6):
+            messages.error(request, 'Выберите оценку от 1 до 5 звёзд.')
+            return redirect(ticket)
+
+        comment = request.POST.get('comment', '').strip()[:2000]
+        rating, created_flag = TicketRating.objects.get_or_create(
+            ticket=ticket, user=request.user,
+            defaults={'stars': stars, 'comment': comment})
+        if not created_flag:
+            # Повторная оценка заменяет предыдущую.
+            rating.stars = stars
+            rating.comment = comment
+            rating.save(update_fields=['stars', 'comment'])
+            messages.success(request, 'Ваша оценка обновлена.')
+        else:
+            messages.success(request, 'Спасибо за оценку!')
+        return redirect(ticket)

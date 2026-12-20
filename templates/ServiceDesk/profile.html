@@ -1,0 +1,96 @@
+{% extends 'ServiceDesk/base_template.html' %}
+{% load humanize %}
+
+{% block title %}
+    {{ page_title }}
+{% endblock %}
+
+{% block content %}
+    <div class="row g-3">
+        <div class="col-lg-4">
+            <div class="card">
+                <div class="card-header">Аккаунт</div>
+                <div class="card-body">
+                    <p class="mb-1"><strong>{{ user.username }}</strong></p>
+                    {% if user.email %}
+                        <p class="text-muted small mb-2">{{ user.email }}</p>
+                    {% endif %}
+                    <p class="small text-muted mb-3">
+                        {% if user.is_superuser %}
+                            Администратор сервиса
+                        {% elif user.is_staff %}
+                            Сотрудник поддержки
+                        {% else %}
+                            Пользователь
+                        {% endif %}
+                    </p>
+                    <div class="d-grid gap-2">
+                        <a class="btn btn-outline-secondary btn-sm"
+                           href="{% url 'my_tickets_url' %}">Мои тикеты</a>
+                        <a class="btn btn-outline-secondary btn-sm"
+                           href="{% url 'password_change' %}">Смена пароля</a>
+                        <a class="btn btn-outline-secondary btn-sm"
+                           href="{% url 'two_factor_setup' %}">
+                            2FA: {% if user.totp_credential %}включена{% else %}выключена{% endif %}
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-8">
+            <div class="card">
+                <div class="card-header">Моя статистика</div>
+                <div class="card-body">
+                    <div class="row text-center">
+                        <div class="col-6 col-md-3 mb-2">
+                            <div class="fs-3 fw-bold">{{ created_count }}</div>
+                            <div class="small text-muted">создано тикетов</div>
+                        </div>
+                        <div class="col-6 col-md-3 mb-2">
+                            <div class="fs-3 fw-bold">{{ assigned_count }}</div>
+                            <div class="small text-muted">в работе</div>
+                        </div>
+                        <div class="col-6 col-md-3 mb-2">
+                            <div class="fs-3 fw-bold">{{ closed_count }}</div>
+                            <div class="small text-muted">решено (всего)</div>
+                        </div>
+                        <div class="col-6 col-md-3 mb-2">
+                            <div class="fs-3 fw-bold">
+                                {% if my_avg_stars %}{{ my_avg_stars|floatformat:1 }}★{% else %}—{% endif %}
+                            </div>
+                            <div class="small text-muted">моя средняя оценка</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card mt-3">
+                <div class="card-header">Последние уведомления</div>
+                <div class="list-group list-group-flush">
+                    {% for notification in user.notifications.all|slice:":5" %}
+                        <div class="list-group-item py-2 small">
+                            {% if notification.ticket %}
+                                <a href="{{ notification.ticket.get_absolute_url }}">
+                                    {{ notification.text }}
+                                </a>
+                            {% else %}
+                                {{ notification.text }}
+                            {% endif %}
+                            <span class="text-muted">· {{ notification.created|naturaltime }}</span>
+                        </div>
+                    {% empty %}
+                        <div class="list-group-item text-muted small py-3">
+                            Уведомлений пока нет.
+                        </div>
+                    {% endfor %}
+                </div>
+                <div class="card-footer text-end">
+                    <a href="{% url 'notification_list_url' %}" class="btn btn-sm btn-outline-primary">
+                        Все уведомления
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}

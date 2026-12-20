@@ -353,3 +353,93 @@ class CannedResponse(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class Notification(models.Model):
+    """Уведомление пользователя в интерфейсе сервиса."""
+
+    KIND_CHOICES = (
+        ('assigned', _('Назначение исполнителем')),
+        ('comment', _('Новый комментарий')),
+        ('resolved', _('Тикет решён')),
+        ('overdue', _('Просрочен SLA')),
+    )
+
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='notifications',
+        verbose_name=_('Получатель'),
+    )
+
+    kind = models.CharField(
+        max_length=20, choices=KIND_CHOICES, verbose_name=_('Тип'))
+
+    ticket = models.ForeignKey(
+        Ticket,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='notifications',
+        verbose_name=_('Тикет'),
+    )
+
+    text = models.CharField(max_length=300, verbose_name=_('Текст'))
+
+    is_read = models.BooleanField(default=False, verbose_name=_('Прочитано'))
+
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = _('Уведомление')
+        verbose_name_plural = _('Уведомления')
+        ordering = ['-created']
+        indexes = [
+            models.Index(fields=['user', 'is_read']),
+        ]
+
+    def __str__(self):
+        return f'{self.kind} → {self.user.username}'
+
+
+class TicketRating(models.Model):
+    """Оценка качества поддержки пользователем после решения тикета."""
+
+    STARS_CHOICES = [(i, str(i)) for i in range(1, 6)]
+
+    ticket = models.ForeignKey(
+        Ticket,
+        on_delete=models.CASCADE,
+        related_name='ratings',
+        verbose_name=_('Тикет'),
+    )
+
+    user = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name='ticket_ratings',
+        verbose_name=_('Автор оценки'),
+    )
+
+    stars = models.PositiveSmallIntegerField(
+        choices=STARS_CHOICES, default=5, verbose_name=_('Оценка'))
+
+    comment = models.TextField(
+        blank=True, verbose_name=_('Комментарий'),
+        help_text='Необязательно: что понравилось или не понравилось')
+
+    created = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = _('Оценка тикета')
+        verbose_name_plural = _('Оценки тикетов')
+        ordering = ['-created']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['ticket', 'user'],
+                name='unique_rating_per_user_per_ticket',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.stars}★ для тикета #{self.ticket_id}'

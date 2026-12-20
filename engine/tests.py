@@ -1,14 +1,24 @@
 import datetime
+from io import StringIO
 
 from django.contrib.auth.models import User
 from django.core import mail
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import Category, KnowledgeArticle, Ticket, TotpCredential, UpdatedTicket
+from .models import (
+    Category,
+    KnowledgeArticle,
+    Notification,
+    Ticket,
+    TicketRating,
+    TotpCredential,
+    UpdatedTicket,
+)
 
 
 class TicketModelTest(TestCase):
@@ -754,3 +764,168 @@ class AdminTest(TestCase):
         response = self.client.get('/admin/')
         self.assertEqual(response.status_code, 302)
         self.assertIn('/admin/login/', response['Location'])
+
+
+# ---------------------------------------------------------------------------
+# Личный кабинет, уведомления, оценки
+# ---------------------------------------------------------------------------
+
+
+class ProfileTest(TestCase):
+
+    def setUp(self):
+        self.user = User.objects.create_user('client', password='testpass123')
+
+    def test_profile_requires_login(self):
+        response = self.client.get(reverse('profile_url'))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse('login'), response['Location'])
+
+    def test_profile_renders_stats(self):
+        Ticket.objects.create(title='Мой тикет', description='описание',
+                              created_by=self.user)
+        self.client.force_login(self.user)
+        response = self.client.get(reverse('profile_url'))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['created_count'], 1)
+        self.assertContains(response, 'client')
+
+    def test_old_profile_url_redirects(self):
+        # Старый /accounts/profile/ ведёт на страницу кабинета.
+        self.client.force_login(self.user)
+        response = self.client.get('/accounts/profile/')
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse('profile_url'), response['Location'])
+
+
+class NotificationFlowTest(TestCase):
+
+    def setUp(self):
+        self.author = User.objects.create_user('client', password='testpass123')
+        self.helper = User.objects.create_user(
+            'helper', password='testpass123', is_staff=True)
+        self.ticket = Ticket.objects.create(
+            title='Тикет', description='описание', created_by=self.author)
+
+    def test_assign_notifies_assignee(self):
+        other_helper = User.objects.create_user(
+            'helper2', password='testpass123', is_staff=True)
+        self.client.force_login(self.helper)
+        self.client.post(
+            reverse('ticket_assign_url', kwargs={'slug': self.ticket.slug}),
+            {'assigned_to': other_helper.username})
+        self.assertTrue(Notification.objects.filter(
+            user=other_helper, kind='assigned', ticket=self.ticket).exists())
+
+    def test_assign_to_self_does_not_notify(self):
+        self.client.force_login(self.helper)
+        self.client.post(
+            reverse('ticket_assign_url', kwargs={'slug': self.ticket.slug}),
+            {'assigned_to': self.helper.username})
+        # Исполнитель совпадает с назначившим — уведомления нет.
+        self.assertFalse(Notification.objects.filter(
+            user=self.helper, kind='assigned').exists())
+
+    def test_comment_notifies_author(self):
+        self.client.force_login(self.helper)
+        self.client.post(
+            reverse('ticket_comment_url', kwargs={'slug': self.ticket.slug}),
+            {'Resolve': 'Ответ поддержки'})
+        self.assertTrue(Notification.objects.filter(
+            user=self.author, kind='comment', ticket=self.ticket).exists())
+
+    def test_resolve_notifies_author(self):
+        self.client.force_login(self.helper)
+        self.client.post(
+            reverse('ticket_resolute_url', kwargs={'slug': self.ticket.slug}),
+            {'resolution': 'Сделано'})
+        self.assertTrue(Notification.objects.filter(
+            user=self.author, kind='resolved', ticket=self.ticket).exists())
+
+    def test_notification_list_and_mark_read(self):
+        Notification.objects.create(user=self.author, kind='comment',
+                                    ticket=self.ticket, text='Текст')
+        self.client.force_login(self.author)
+        response = self.client.get(reverse('notification_list_url'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Текст')
+        # Отмечаем все прочитанными.
+        self.client.post(reverse('notification_list_url'))
+        self.assertEqual(
+            Notification.objects.filter(user=self.author, is_read=False).count(),
+            0)
+
+
+class TicketRatingTest(TestCase):
+
+    def setUp(self):
+        self.author = User.objects.create_user('client', password='testpass123')
+        self.helper = User.objects.create_user(
+            'helper', password='testpass123', is_staff=True)
+        self.ticket = Ticket.objects.create(
+            title='Тикет', description='описание', created_by=self.author,
+            status='Closed')
+
+    def test_rate_closed_ticket(self):
+        self.client.force_login(self.author)
+        self.client.post(
+            reverse('ticket_rate_url', kwargs={'slug': self.ticket.slug}),
+            {'stars': 5, 'comment': 'Всё супер'})
+        rating = TicketRating.objects.get(ticket=self.ticket, user=self.author)
+        self.assertEqual(rating.stars, 5)
+
+    def test_cannot_rate_open_ticket(self):
+        self.ticket.status = 'Open'
+        self.ticket.save()
+        self.client.force_login(self.author)
+        self.client.post(
+            reverse('ticket_rate_url', kwargs={'slug': self.ticket.slug}),
+            {'stars': 5})
+        self.assertFalse(TicketRating.objects.filter(ticket=self.ticket).exists())
+
+    def test_rerate_replaces(self):
+        self.client.force_login(self.author)
+        url = reverse('ticket_rate_url', kwargs={'slug': self.ticket.slug})
+        self.client.post(url, {'stars': 3})
+        self.client.post(url, {'stars': 5})
+        self.assertEqual(TicketRating.objects.filter(ticket=self.ticket).count(), 1)
+        self.assertEqual(TicketRating.objects.get(ticket=self.ticket).stars, 5)
+
+    def test_invalid_stars_rejected(self):
+        self.client.force_login(self.author)
+        self.client.post(
+            reverse('ticket_rate_url', kwargs={'slug': self.ticket.slug}),
+            {'stars': 99})
+        self.assertFalse(TicketRating.objects.filter(ticket=self.ticket).exists())
+
+    def test_detail_shows_rating_form(self):
+        self.client.force_login(self.author)
+        response = self.client.get(self.ticket.get_absolute_url())
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Оценка работы поддержки')
+
+
+class SlaDigestCommandTest(TestCase):
+
+    def _make_overdue(self):
+        # Тикет с просроченным дедлайном: приоритет 1, создан давно.
+        ticket = Ticket.objects.create(title='Авария', description='...',
+                                       priority=1)
+        Ticket.objects.filter(pk=ticket.pk).update(
+            created=timezone.now() - datetime.timedelta(days=2))
+        return ticket
+
+    def test_dry_run_prints_summary(self):
+        self._make_overdue()
+        out = StringIO()
+        call_command('send_sla_digest', '--dry-run', stdout=out)
+        self.assertIn('Просрочен SLA: 1', out.getvalue())
+
+    def test_sends_email_to_support(self):
+        User.objects.create_user(
+            'support', 'support@example.com', 'testpass123', is_staff=True)
+        self._make_overdue()
+        out = StringIO()
+        call_command('send_sla_digest', stdout=out)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn('support@example.com', mail.outbox[0].to)

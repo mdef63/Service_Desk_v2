@@ -26,6 +26,56 @@
                 </div>
             {% endif %}
 
+            {# --- Оценка качества поддержки --- #}
+            {% if ticket.status == 'Closed' and user.is_authenticated %}
+                <div class="card mb-3 border-warning">
+                    <div class="card-header">Оценка работы поддержки</div>
+                    <div class="card-body">
+                        {% if my_rating %}
+                            <p class="mb-1">
+                                Ваша оценка:
+                                {% for i in "12345" %}
+                                    {% if forloop.counter <= my_rating.stars %}&#9733;{% else %}&#9734;{% endif %}
+                                {% endfor %}
+                            </p>
+                            {% if my_rating.comment %}
+                                <p class="small text-muted mb-2">{{ my_rating.comment }}</p>
+                            {% endif %}
+                        {% endif %}
+                        {% if avg_stars %}
+                            <p class="small text-muted">
+                                Средняя оценка тикета: {{ avg_stars|floatformat:1 }} из 5
+                                ({{ ratings_total }}
+                                {% if ratings_total == 1 %}человек{% elif ratings_total < 5 %}человека{% else %}человек{% endif %})
+                            </p>
+                        {% endif %}
+                        <form method="post" action="{% url 'ticket_rate_url' slug=ticket.slug %}">
+                            {% csrf_token %}
+                            <div class="mb-2">
+                                {% for value in "12345" %}
+                                    <div class="form-check form-check-inline">
+                                        <input class="form-check-input" type="radio" name="stars"
+                                               id="stars-{{ forloop.counter }}" value="{{ forloop.counter }}"
+                                               {% if my_rating.stars == forloop.counter %}checked{% endif %}>
+                                        <label class="form-check-label" for="stars-{{ forloop.counter }}">
+                                            {{ forloop.counter }} &#9733;
+                                        </label>
+                                    </div>
+                                {% endfor %}
+                            </div>
+                            <div class="mb-2">
+                                <textarea class="form-control form-control-sm" name="comment" rows="2"
+                                          maxlength="2000"
+                                          placeholder="Необязательно: комментарий об обслуживании">{{ my_rating.comment|default:'' }}</textarea>
+                            </div>
+                            <button type="submit" class="btn btn-warning btn-sm">
+                                {% if my_rating %}Обновить оценку{% else %}Оценить{% endif %}
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            {% endif %}
+
             {# --- Комментарии --- #}
             <div class="card mb-3">
                 <div class="card-header">

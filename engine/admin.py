@@ -11,7 +11,9 @@ from .models import (
     CannedResponse,
     Category,
     KnowledgeArticle,
+    Notification,
     Ticket,
+    TicketRating,
     TotpCredential,
     UpdatedTicket,
 )
@@ -286,6 +288,30 @@ class TotpCredentialAdmin(admin.ModelAdmin):
         return False
 
 
+class NotificationAdmin(admin.ModelAdmin):
+    list_display = ('user', 'kind', 'ticket', 'is_read', 'created')
+    list_filter = ('kind', 'is_read')
+    search_fields = ('user__username', 'text')
+    readonly_fields = ('created',)
+    date_hierarchy = 'created'
+
+    def has_add_permission(self, request):
+        # Уведомления создаются только автоматически.
+        return False
+
+
+class TicketRatingAdmin(admin.ModelAdmin):
+    list_display = ('ticket', 'user', 'stars', 'created')
+    list_filter = ('stars',)
+    search_fields = ('ticket__title', 'user__username', 'comment')
+    readonly_fields = ('created',)
+    date_hierarchy = 'created'
+
+    def has_add_permission(self, request):
+        # Оценки ставятся только пользователями на странице тикета.
+        return False
+
+
 # ---------------------------------------------------------------------------
 # Регистрация в сайте админки
 # ---------------------------------------------------------------------------
@@ -297,5 +323,7 @@ admin_site.register(Attachment, AttachmentAdmin)
 admin_site.register(KnowledgeArticle, KnowledgeArticleAdmin)
 admin_site.register(CannedResponse, CannedResponseAdmin)
 admin_site.register(TotpCredential, TotpCredentialAdmin)
+admin_site.register(Notification, NotificationAdmin)
+admin_site.register(TicketRating, TicketRatingAdmin)
 admin_site.register(User, ServiceDeskUserAdmin)
 admin_site.register(Group, GroupAdmin)

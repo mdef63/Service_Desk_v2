@@ -58,11 +58,23 @@
                 </button>
                 <ul class="navbar-nav">
                     {% if user.is_authenticated %}
+                        <li class="nav-item me-2">
+                            <a class="nav-link position-relative" href="{% url 'notification_list_url' %}"
+                               title="Уведомления">
+                                &#128276;
+                                {% if unread_notifications %}
+                                    <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">
+                                        {{ unread_notifications }}
+                                    </span>
+                                {% endif %}
+                            </a>
+                        </li>
                         <li class="nav-item dropdown">
                             <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
                                 {{ user.username }}
                             </a>
                             <ul class="dropdown-menu dropdown-menu-end">
+                                <li><a class="dropdown-item" href="{% url 'profile_url' %}">Личный кабинет</a></li>
                                 <li><a class="dropdown-item" href="{% url 'my_tickets_url' %}">Мои тикеты</a></li>
                                 <li><a class="dropdown-item" href="{% url 'two_factor_setup' %}">Двухфакторная аутентификация</a></li>
                                 {% if user.is_staff %}

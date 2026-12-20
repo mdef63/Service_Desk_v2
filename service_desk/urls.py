@@ -8,7 +8,7 @@ from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib.auth.forms import UserCreationForm
 from django.urls import include, path, reverse_lazy
-from django.views.generic import CreateView
+from django.views.generic import CreateView, RedirectView
 
 from engine.admin import admin_site
 from engine.auth_views import (
@@ -32,6 +32,10 @@ urlpatterns = [
     path('accounts/2fa/', two_factor_verify, name='two_factor_verify'),
     path('accounts/2fa/setup/', two_factor_setup, name='two_factor_setup'),
     path('accounts/2fa/disable/', two_factor_disable, name='two_factor_disable'),
+    # Старый адрес профиля (значение по умолчанию в Django) ведёт
+    # на страницу личного кабинета.
+    path('accounts/profile/',
+         RedirectView.as_view(pattern_name='profile_url', permanent=False)),
     path('accounts/', include('django.contrib.auth.urls')),
     path('signup/', CreateView.as_view(
         template_name='ServiceDesk/signup.html',

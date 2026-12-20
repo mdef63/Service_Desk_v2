@@ -175,6 +175,16 @@ class AuthPagesTest(TestCase):
         response = self.client.get(reverse('signup_url'))
         self.assertEqual(response.status_code, 200)
 
+    def test_login_redirects_to_open_list(self):
+        # Без next вход ведёт на список открытых тикетов,
+        # а не на несуществующий /accounts/profile/.
+        User.objects.create_user('client', password='testpass123')
+        response = self.client.post(reverse('login'), {
+            'username': 'client', 'password': 'testpass123'})
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response['Location'],
+                         reverse('ticket_list_open_url'))
+
 
 # ---------------------------------------------------------------------------
 # Новые фичи

@@ -8,6 +8,8 @@ Django settings for service_desk project.
 import os
 from pathlib import Path
 
+from django.urls import reverse_lazy
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -137,6 +139,10 @@ AUTH_PASSWORD_VALIDATORS = [
 # В Django 5.x LogoutView без этого редиректит на сам себя и рендерит
 # шаблон registration/logged_out.html.
 LOGOUT_REDIRECT_URL = '/'
+
+# Куда вести после успешного входа, если не передан next.
+# По умолчанию Django предлагает '/accounts/profile/', которого в проекте нет.
+LOGIN_REDIRECT_URL = reverse_lazy('ticket_list_open_url')
 
 
 # Internationalization

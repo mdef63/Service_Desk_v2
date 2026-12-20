@@ -37,9 +37,11 @@ urlpatterns = [
     ), name='signup_url'),
     # REST API
     path('api/', include('engine.api_urls')),
-    # Новый корректный префикс + старый на время перехода
-    path('service_desk/', include('engine.urls')),
+    # Старый префикс (с опечаткой) + новый корректный.
+    # Порядок важен: Django reverse() отдаёт последний совпадающий include,
+    # поэтому service_desk/ стоит вторым — все новые ссылки будут с ним.
     path('servise_desk/', include('engine.urls')),
+    path('service_desk/', include('engine.urls')),
 ]
 
 if settings.DEBUG:

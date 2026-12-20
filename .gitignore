@@ -1,0 +1,18 @@
+# Python
+*.pyc
+*~
+__pycache__/
+
+# Виртуальное окружение
+venv/
+.venv/
+
+# Django
+db.sqlite3
+
+# IDE
+.idea/
+.vscode/
+
+# ОСи
+.DS_Store

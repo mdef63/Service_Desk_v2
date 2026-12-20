@@ -6,11 +6,11 @@ The `urlpatterns` list routes URLs to views. For more information please see:
 
 from django.conf import settings
 from django.conf.urls.static import static
-from django.contrib import admin
 from django.contrib.auth.forms import UserCreationForm
 from django.urls import include, path, reverse_lazy
 from django.views.generic import CreateView
 
+from engine.admin import admin_site
 from engine.auth_views import (
     RateLimitedLoginView,
     two_factor_disable,
@@ -21,7 +21,8 @@ from service_desk.views import redirect_block
 
 urlpatterns = [
     path('', redirect_block),  ###ЭТО КОСТЫЛЬ НЕ ТРОГАТЬ!!!!!
-    path('admin/', admin.site.urls),
+    # Админка Service Desk: брендинг, дашборд, расширенные списки.
+    path('admin/', admin_site.urls),
     # Встроенная аутентификация Django: вход, выход, сброс пароля.
     # Вход заменяем на версию с ограничением попыток и поддержкой 2FA.
     path('accounts/login/', RateLimitedLoginView.as_view(), name='login'),

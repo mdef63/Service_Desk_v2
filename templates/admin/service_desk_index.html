@@ -1,0 +1,44 @@
+{% extends 'admin/index.html' %}
+{% load i18n %}
+
+{# Дашборд Service Desk над стандартным списком приложений админки. #}
+
+{% block content %}
+    {% url 'admin:engine_ticket_changelist' as ticket_changelist %}
+    <div style="display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 20px 0;">
+        <a href="{{ ticket_changelist }}" style="flex: 1 1 120px; min-width: 120px; padding: 14px; border-radius: 8px; background: #fff; border: 1px solid #ddd; text-decoration: none; color: inherit;">
+            <div style="font-size: 26px; font-weight: 700;">{{ dashboard.total }}</div>
+            <div style="font-size: 13px; color: #666;">Всего тикетов</div>
+        </a>
+        <a href="{{ ticket_changelist }}?status__exact=Open" style="flex: 1 1 120px; min-width: 120px; padding: 14px; border-radius: 8px; background: #fff; border: 1px solid #ddd; text-decoration: none; color: inherit;">
+            <div style="font-size: 26px; font-weight: 700; color: #0d6efd;">{{ dashboard.open }}</div>
+            <div style="font-size: 13px; color: #666;">Открытых</div>
+        </a>
+        <a href="{{ ticket_changelist }}?status__exact=Resolved" style="flex: 1 1 120px; min-width: 120px; padding: 14px; border-radius: 8px; background: #fff; border: 1px solid #ddd; text-decoration: none; color: inherit;">
+            <div style="font-size: 26px; font-weight: 700; color: #ffc107;">{{ dashboard.resolved }}</div>
+            <div style="font-size: 13px; color: #666;">На рассмотрении</div>
+        </a>
+        <a href="{{ ticket_changelist }}?status__exact=Closed" style="flex: 1 1 120px; min-width: 120px; padding: 14px; border-radius: 8px; background: #fff; border: 1px solid #ddd; text-decoration: none; color: inherit;">
+            <div style="font-size: 26px; font-weight: 700; color: #198754;">{{ dashboard.closed }}</div>
+            <div style="font-size: 13px; color: #666;">Закрытых</div>
+        </a>
+        <a href="{{ ticket_changelist }}?sla=overdue" style="flex: 1 1 120px; min-width: 120px; padding: 14px; border-radius: 8px; background: #fff; border: 1px solid #ddd; text-decoration: none; color: inherit;">
+            <div style="font-size: 26px; font-weight: 700; color: #dc3545;">{{ dashboard.overdue }}</div>
+            <div style="font-size: 13px; color: #666;">Просрочен SLA</div>
+        </a>
+        <a href="{{ ticket_changelist }}?assigned=unassigned" style="flex: 1 1 120px; min-width: 120px; padding: 14px; border-radius: 8px; background: #fff; border: 1px solid #ddd; text-decoration: none; color: inherit;">
+            <div style="font-size: 26px; font-weight: 700;">{{ dashboard.unassigned }}</div>
+            <div style="font-size: 13px; color: #666;">Без исполнителя</div>
+        </a>
+        <div style="flex: 1 1 120px; min-width: 120px; padding: 14px; border-radius: 8px; background: #fff; border: 1px solid #ddd;">
+            <div style="font-size: 26px; font-weight: 700;">{{ dashboard.new_this_week }}</div>
+            <div style="font-size: 13px; color: #666;">За неделю</div>
+        </div>
+        <div style="flex: 1 1 160px; min-width: 160px; padding: 14px; border-radius: 8px; background: #fff; border: 1px solid #ddd;">
+            <div style="font-size: 26px; font-weight: 700;">{{ dashboard.avg_resolution_hours|floatformat:1 }} ч.</div>
+            <div style="font-size: 13px; color: #666;">Среднее время решения</div>
+        </div>
+    </div>
+
+    {{ block.super }}
+{% endblock %}

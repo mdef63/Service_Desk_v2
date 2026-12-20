@@ -303,42 +303,26 @@ def ticket_export_csv(request):
 # ---------------------------------------------------------------------------
 
 def ticket_stats(request):
-    all_tickets = Ticket.objects.all()
-    closed_tickets = all_tickets.filter(status='Closed')
+    from .stats import get_dashboard_stats
 
-    tickets_open = all_tickets.filter(status='Open').count()
-    tickets_resolved = all_tickets.filter(status='Resolved').count()
-    tickets_closed = closed_tickets.count()
+    stats = get_dashboard_stats()
 
-    # Среднее время решения считаем только по тикетам, у которых
-    # есть дата изменения (сразу закрытые при создании — без неё).
-    resolved_tickets = [t for t in closed_tickets if t.modified is not None]
-    total_seconds = sum(
-        (t.modified - t.created).total_seconds() for t in resolved_tickets
-    )
-    if resolved_tickets:
-        metric_hours = total_seconds / len(resolved_tickets) / (60 * 60)
-    else:
-        metric_hours = 0
-    metric_minutes = metric_hours * 60
-
-    # Просроченные SLA и разбивка по категориям.
-    overdue = [t for t in all_tickets if t.is_overdue]
     by_category = (
-        all_tickets.exclude(category__isnull=True)
+        Ticket.objects.exclude(category__isnull=True)
         .values('category__name')
         .annotate(count=Count('pk'))
         .order_by('-count')
     )
 
+    metric_hours = stats['avg_resolution_hours']
     return render(request, 'ServiceDesk/ticket_stats.html', context={
-        'tickets_open': tickets_open,
-        'tickets_closed': tickets_closed,
-        'tickets_resolved': tickets_resolved,
-        'tickets': all_tickets.count(),
+        'tickets_open': stats['open'],
+        'tickets_closed': stats['closed'],
+        'tickets_resolved': stats['resolved'],
+        'tickets': stats['total'],
         'metric_hours': metric_hours,
-        'metric_minutes': metric_minutes,
-        'tickets_overdue': len(overdue),
+        'metric_minutes': metric_hours * 60,
+        'tickets_overdue': stats['overdue'],
         'by_category': by_category,
     })
 

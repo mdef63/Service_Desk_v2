@@ -510,3 +510,88 @@ class LoginRateLimitTest(TestCase):
         response = self.client.post(url, {'username': 'victim',
                                           'password': 'testpass123'})
         self.assertEqual(response.status_code, 302)
+
+
+# ---------------------------------------------------------------------------
+# Админка
+# ---------------------------------------------------------------------------
+
+
+class AdminTest(TestCase):
+
+    def setUp(self):
+        self.admin = User.objects.create_superuser(
+            'root', 'root@example.com', 'testpass123')
+        self.ticket = Ticket.objects.create(title='Админ-тикет',
+                                            description='Описание')
+
+    def login(self):
+        self.client.force_login(self.admin)
+
+    def test_dashboard_renders_with_stats(self):
+        self.login()
+        response = self.client.get('/admin/')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Service Desk')
+        self.assertContains(response, 'Всего тикетов')
+        self.assertContains(response, 'Среднее время решения')
+
+    def test_changelist_renders_with_sla_column(self):
+        self.login()
+        response = self.client.get('/admin/engine/ticket/')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Админ-тикет')
+        self.assertContains(response, 'SLA-дедлайн')
+
+    def test_overdue_filter_renders(self):
+        self.login()
+        response = self.client.get('/admin/engine/ticket/?sla=overdue')
+        self.assertEqual(response.status_code, 200)
+
+    def test_ticket_change_form_renders(self):
+        self.login()
+        response = self.client.get(
+            f'/admin/engine/ticket/{self.ticket.pk}/change/')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Админ-тикет')
+
+    def test_bulk_close_action(self):
+        self.login()
+        response = self.client.post('/admin/engine/ticket/', {
+            'action': 'close_selected',
+            'select_across': '1',
+            'index': '0',
+            '_selected_action': [str(self.ticket.pk)],
+        })
+        self.assertEqual(response.status_code, 302)
+        self.ticket.refresh_from_db()
+        self.assertEqual(self.ticket.status, 'Closed')
+
+    def test_bulk_assign_to_me(self):
+        self.login()
+        self.client.post('/admin/engine/ticket/', {
+            'action': 'assign_to_me',
+            'select_across': '1',
+            'index': '0',
+            '_selected_action': [str(self.ticket.pk)],
+        })
+        self.ticket.refresh_from_db()
+        self.assertEqual(self.ticket.assigned_to, self.admin)
+
+    def test_user_admin_renders(self):
+        self.login()
+        response = self.client.get('/admin/auth/user/')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'root')
+
+    def test_category_admin_renders(self):
+        Category.objects.create(name='Оборудование')
+        self.login()
+        response = self.client.get('/admin/engine/category/')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Оборудование')
+
+    def test_anonymous_redirected_to_login(self):
+        response = self.client.get('/admin/')
+        self.assertEqual(response.status_code, 302)
+        self.assertIn('/admin/login/', response['Location'])
